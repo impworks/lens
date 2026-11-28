@@ -36,12 +36,12 @@ namespace Lens.Test.Internals
 
             if (unmatched.Any())
             {
-                Assert.Fail(
+                Assert.Fail(string.Format(
                     "The following keys exist in '{0}' translation but not in '{1}':\n{2}",
                     localeFrom ?? "en",
                     localeTo ?? "en",
                     string.Join(", ", unmatched)
-                );
+                ));
             }
         }
 
@@ -62,12 +62,12 @@ namespace Lens.Test.Internals
             var unmatched = lookups[0].Keys.Where(k => lookups[0][k].Substring(0, 6) != lookups[1][k].Substring(0, 6)).ToArray();
             if (unmatched.Any())
             {
-                Assert.Fail(
+                Assert.Fail(string.Format(
                     "The following have different IDs in translations '{0}' and '{1}':\n{2}",
                     localeFrom ?? "en",
                     localeTo ?? "en",
                     string.Join(", ", unmatched)
-                );
+                ));
             }
         }
 

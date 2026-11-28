@@ -2,7 +2,7 @@
     <!--
         The backend half of the plugin is compiled against the ReSharper SDK that ships inside the
         Rider being built against, which is a net8.0 surface - unlike the rest of the repository,
-        which is .NET 10. That is why this tree has its own build properties and its own solution.
+        which is .NET 11. That is why this tree has its own build properties and its own solution.
     -->
     <PropertyGroup>
         <TargetFramework>net8.0</TargetFramework>

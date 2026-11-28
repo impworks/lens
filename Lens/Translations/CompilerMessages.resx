@@ -760,7 +760,7 @@
     <value>LE3204: Member '{0}' of type '{1}' cannot be used in the script due to safe mode settings!</value>
   </data>
   <data name="DebugNotSupported" xml:space="preserve">
-    <value>LE3204: Debug information cannot be generated on this platform. It is supported on .NET Framework 4.x and on .NET 10 or later.</value>
+    <value>LE3204: Debug information cannot be generated on this platform. It is supported on .NET Framework 4.x and on .NET 11 or later.</value>
   </data>
   <data name="RefStructBoxed" xml:space="preserve">
     <value>LE3215: A value of type '{0}' cannot be converted to '{1}': a ref struct cannot be boxed!</value>

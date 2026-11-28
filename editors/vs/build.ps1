@@ -5,7 +5,7 @@
 .DESCRIPTION
     Publishes the language server into Lens.VisualStudio\server and then builds the VSIX around it.
     The two steps are separate because the VSIX is a .NET Framework project built by MSBuild while
-    the server is a net10.0 project built by the dotnet CLI - neither build system can drive the
+    the server is a net11.0 project built by the dotnet CLI - neither build system can drive the
     other, so a script has to run both in order.
 
 .PARAMETER Configuration

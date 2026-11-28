@@ -105,7 +105,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Pack
         run: dotnet pack Lens/Lens.csproj --configuration Release -p:Version=${{ needs.prepare.outputs.version }} --output artifacts
@@ -124,7 +124,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - uses: actions/setup-node@v7
         with:
@@ -161,7 +161,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Stamp the version
         shell: pwsh
@@ -205,7 +205,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - uses: actions/download-artifact@v8
         with:

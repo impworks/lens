@@ -15,7 +15,12 @@ namespace Lens.Test.Features
             Test("1 as decimal", 1M);
 
             Test("1.0f as double", 1.0);
-            Test("1.2f as decimal", 1.2M);
+            // the runtime decides how a float becomes a decimal: .NET 11 keeps every digit of the
+            // float (1.2000000476...), earlier runtimes round to 7 significant digits (1.2). A
+            // script gets whatever a C# cast gets, so the expectation is computed the same way -
+            // through a variable, since a constant cast is folded by the C# compiler instead.
+            var single = 1.2f;
+            Test("1.2f as decimal", (decimal) single);
 
             Test("1.5 as decimal", 1.5M);
         }

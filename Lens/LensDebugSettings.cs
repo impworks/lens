@@ -13,7 +13,7 @@ namespace Lens
         /// <summary>
         /// Whether debug information is generated at all.
         ///
-        /// Supported on net47 and on net10.0 or later, and not on netstandard2.0 - the API that
+        /// Supported on net47 and on net11.0 or later, and not on netstandard2.0 - the API that
         /// writes symbols is missing from the netstandard surface, so a compilation that asks for
         /// them there is refused rather than silently producing none.
         ///

@@ -94,7 +94,7 @@ fun desribe:string (arr:object[]) ->
 
 ### Supported frameworks
 
-LENS targets `net47`, `netstandard2.0`, and `net10.0`.
+LENS targets `net47`, `netstandard2.0`, and `net11.0`.
 
 ### Why another language?
 

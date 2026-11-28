@@ -34,7 +34,7 @@ For what a `declare` block is and why an editor needs one, see
 To **use** the extension:
 
 - Visual Studio 2022 (17.0) or newer, x64. The manifest targets `[17.0,19.0)`, which covers VS 2026.
-- The [.NET 10 runtime](https://dotnet.microsoft.com/download), which is what the bundled language
+- The [.NET 11 runtime](https://dotnet.microsoft.com/download), which is what the bundled language
   server runs on.
 
 To **build** it:
@@ -42,7 +42,7 @@ To **build** it:
 - The same Visual Studio, for MSBuild. The **Visual Studio extension development** workload is *not*
   required - the VSIX build targets come from the `Microsoft.VSSDK.BuildTools` NuGet package, which
   the project restores like any other dependency.
-- The .NET 10 SDK, to publish the language server.
+- The .NET 11 SDK, to publish the language server.
 
 ## Building
 
