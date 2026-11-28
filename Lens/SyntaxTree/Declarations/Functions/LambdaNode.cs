@@ -238,13 +238,19 @@ namespace Lens.SyntaxTree.Declarations.Functions
             var ctor = ctx.ResolveConstructor(type, new[] {TypeEntryCache.Of<object>(), TypeEntryCache.Of<IntPtr>()});
 
             var closure = ctx.Scope.ActiveClosure;
-            var closureMethod = ctx.ResolveMethodGroup(closure.ClosureInstanceType, ctx.BindingOf<Binding>(this).Method.Name).Single();
+            var method = ctx.BindingOf<Binding>(this).Method;
+            var closureMethod = ctx.ResolveMethodGroup(closure.ClosureInstanceType, method.Name).Single().MethodInfo;
+
+            // a closure method copies the generic parameters of the method that declares the
+            // lambda - which is the one being emitted now - and is instantiated over them
+            if (method.IsGeneric)
+                closureMethod = closureMethod.MakeGenericMethod(method.GenericParameters.Select(x => (Type) x.Source.Builder).ToArray());
 
             // inside a state machine the closure class is the machine, and the instance the
             // delegate must be bound to is the receiver rather than a local
             closure.EmitLoadClosure(ctx);
 
-            gen.EmitLoadFunctionPointer(closureMethod.MethodInfo);
+            gen.EmitLoadFunctionPointer(closureMethod);
             gen.EmitCreateObject(ctor.ConstructorInfo);
         }
 

@@ -125,12 +125,16 @@ namespace Lens.Compiler.Entities
         /// <summary>
         /// Creates a new method with a resolved return type and argument types given by function arguments.
         /// </summary>
-        internal MethodEntity CreateMethod(string name, TypeEntry returnType, IEnumerable<FunctionArgument> args, bool isStatic = false, bool isVirtual = false, bool prepare = true, bool isOverride = false)
+        internal MethodEntity CreateMethod(string name, TypeEntry returnType, IEnumerable<FunctionArgument> args, bool isStatic = false, bool isVirtual = false, bool prepare = true, bool isOverride = false, List<GenericParameterEntity> genericParameters = null)
         {
             return CreateMethodCore(name, isStatic, isVirtual, prepare, isOverride, me =>
                 {
                     me.Arguments = new HashList<FunctionArgument>(args, x => x.Name);
                     me.ReturnType = returnType;
+
+                    // set before the method is prepared: a generic method defines its parameters
+                    // ahead of its signature
+                    me.GenericParameters = genericParameters;
                 }
             );
         }

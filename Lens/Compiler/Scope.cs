@@ -84,6 +84,13 @@ namespace Lens.Compiler
         private Type[] _closureOwnParameters;
 
         /// <summary>
+        /// The parameters a type may mention on the enclosing side, and the closure's own
+        /// parameter each of them stands for - see BuildClosureSubstitution.
+        /// </summary>
+        private Type[] _substitutionSources;
+        private Type[] _substitutionTargets;
+
+        /// <summary>
         /// Whether the closure instance is the method's own 'this' rather than a local variable.
         ///
         /// This is what a state machine is: MoveNext is a method on the class that holds the
@@ -563,10 +570,19 @@ namespace Lens.Compiler
                 x => new FunctionArgument(x.Name, scope.SubstituteIntoClosure(x.GetArgumentType(ctx)), x.IsRefArgument)
             );
 
+            // the body is bound in the terms of the method that declares the lambda, and the
+            // metadata spells a method's type parameter by its position alone: the n-th parameter
+            // of whatever method the code is in. The body ends up in the closure method, which
+            // must therefore have the same parameters in the same order - without them, every
+            // 'box T', 'constrained. T' or local of type T in the body is invalid IL.
+            var name = ctx.Unique.ClosureMethodName(ctx.CurrentMethod.Name);
+            var declaring = (ctx.CurrentMethod as MethodEntity)?.GenericParameters;
+
             var method = closure.CreateMethod(
-                ctx.Unique.ClosureMethodName(ctx.CurrentMethod.Name),
+                name,
                 scope.SubstituteIntoClosure(returnType),
-                closureArgs
+                closureArgs,
+                genericParameters: ctx.CloneGenericParameters(declaring, name)
             );
 
             method.Kind = TypeContentsKind.Closure;
@@ -698,6 +714,7 @@ namespace Lens.Compiler
             {
                 _closureSourceParameters = enclosing.Select(x => (Type) x.Builder).ToArray();
                 _closureOwnParameters = forwarded.Select(x => (Type) x.Builder).ToArray();
+                BuildClosureSubstitution(enclosing);
                 _closureInstanceType = TypeEntryCache.Of(ctx.Resolver.MakeGenericType(ClosureType.TypeBuilder, _closureSourceParameters));
             }
             else
@@ -715,10 +732,37 @@ namespace Lens.Compiler
         /// </summary>
         private TypeEntry SubstituteIntoClosure(TypeEntry type)
         {
-            if (_closureSourceParameters == null)
+            if (_substitutionSources == null)
                 return type;
 
-            return TypeEntryCache.Of(GenericHelper.ApplyGenericArguments(type.Materialize(), _closureSourceParameters, _closureOwnParameters, false));
+            return TypeEntryCache.Of(GenericHelper.ApplyGenericArguments(type.Materialize(), _substitutionSources, _substitutionTargets, false));
+        }
+
+        /// <summary>
+        /// Pairs every parameter a type of the enclosing code may mention with the closure's own
+        /// copy of it.
+        ///
+        /// Inside a lambda the enclosing parameters are the closure method's copies, but the body
+        /// was bound against the function that declared it, and its types still name that
+        /// function's originals. Each copy is followed back through the chain it was cloned from,
+        /// so that a nested closure maps the originals as well as the copies in between.
+        /// </summary>
+        private void BuildClosureSubstitution(List<GenericParameterEntity> enclosing)
+        {
+            var sources = new List<Type>();
+            var targets = new List<Type>();
+
+            for (var idx = 0; idx < enclosing.Count; idx++)
+            {
+                for (var curr = enclosing[idx]; curr != null; curr = curr.Source)
+                {
+                    sources.Add(curr.Builder);
+                    targets.Add(_closureOwnParameters[idx]);
+                }
+            }
+
+            _substitutionSources = sources.ToArray();
+            _substitutionTargets = targets.ToArray();
         }
 
         #endregion

@@ -713,6 +713,147 @@ total";
             Test(src, 15);
         }
 
+        // The body of a lambda is bound in the terms of the function that declares it, and every
+        // type parameter it mentions is emitted as the n-th parameter of the method the body ends
+        // up in. That method lives in the closure class, so it has to have the same parameters.
+
+        [Test]
+        public void LambdaBoxesTypeParameter()
+        {
+            var src = @"
+fun f<T>:object (x:T) ->
+    let g = (y:T) -> y as object
+    g x
+
+f 1";
+
+            Test(src, 1);
+        }
+
+        [Test]
+        public void LambdaCallsObjectMethodOnTypeParameter()
+        {
+            var src = @"
+fun f<T>:string (x:T) ->
+    let g = (y:T) -> y.ToString ()
+    g x
+
+f 12";
+
+            Test(src, "12");
+        }
+
+        [Test]
+        public void LambdaDeclaresLocalOfTypeParameter()
+        {
+            var src = @"
+fun f<T>:object (x:T) ->
+    let g = (y:T) ->
+        let z = y
+        z as object
+    g x
+
+f ""a""";
+
+            Test(src, "a");
+        }
+
+        [Test]
+        public void LambdaCallsConstraintMethodOnArgument()
+        {
+            var src = @"
+fun f<T = IComparable<T>>:int (x:T) ->
+    let g = (y:T) -> y.CompareTo x
+    g x
+
+f 1";
+
+            Test(src, 0);
+        }
+
+        [Test]
+        public void LambdaCallsConstraintMethodOnCapture()
+        {
+            var src = @"
+fun f<T = IComparable<T>>:int (x:T y:T) ->
+    let g = (z:int) -> x.CompareTo y
+    g 0
+
+f 1 2";
+
+            Test(src, -1);
+        }
+
+        [Test]
+        public void LambdaReadsConstraintPropertyOnCapture()
+        {
+            var src = @"
+fun f<T = ICollection<int>>:int (x:T) ->
+    let g = (z:int) -> x.Count + z
+    g 1
+
+var l = new List<int> ()
+l.Add 5
+f l";
+
+            Test(src, 2);
+        }
+
+        [Test]
+        public void LambdaPassedToQueryUsesConstraint()
+        {
+            var src = @"
+fun above<T = IComparable<T>>:int (xs:IEnumerable<T> pivot:T) ->
+    (xs.Where (x -> x.CompareTo pivot > 0)).Count ()
+
+above (new [1; 5; 3; 7]) 4";
+
+            Test(src, 2);
+        }
+
+        [Test]
+        public void LambdaWithSeveralTypeParameters()
+        {
+            var src = @"
+fun f<A, B>:string (a:A b:B) ->
+    let g = -> a.ToString () + b.ToString ()
+    g ()
+
+f 1 ""x""";
+
+            Test(src, "1x");
+        }
+
+        [Test]
+        public void NestedLambdaUsesTypeParameter()
+        {
+            var src = @"
+fun f<T>:object (x:T) ->
+    let g = (a:T) ->
+        let h = (b:int) -> a as object
+        h 1
+    g x
+
+f 3";
+
+            Test(src, 3);
+        }
+
+        [Test]
+        public void NestedLambdaUsesConstraintOnOuterCapture()
+        {
+            var src = @"
+fun f<T = IComparable<T>>:int (x:T y:T) ->
+    let g = (a:int) ->
+        let h = (b:int) -> x.CompareTo y
+        h a
+    g 0
+
+f 2 1";
+
+            Test(src, 1);
+        }
+
         #endregion
 
         #region Arity overloading
