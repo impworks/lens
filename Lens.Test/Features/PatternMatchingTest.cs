@@ -374,6 +374,20 @@ match 1 with
         }
 
         [Test]
+        public void KeyValueRuleOnInterfaceTypeMismatchError()
+        {
+            var src = @"
+fun describe:string (value:int~) ->
+    match value with
+        case x => y then ""pair""
+        case _ then ""other""
+
+describe (new [1; 2])
+";
+            TestError(src, CompilerMessages.PatternTypeMismatch);
+        }
+
+        [Test]
         public void RuleTypeImpossibleError()
         {
             var src = @"

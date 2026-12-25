@@ -149,6 +149,25 @@ foo ()",
         }
 
         [Test]
+        public void AddingTwoSequencesInAMistypedFunctionIsReportedWhereItIs()
+        {
+            // the sum of two sequences is a sequence, so the mistake is the branch that returns
+            // a number - and working that out used to fail on the way, leaving an error that
+            // pointed nowhere at all
+            TestErrorAt(
+                @"
+fun fib:int~ (n:int) ->
+    if n < 2 then
+        n
+    else
+        fib (n - 1) + fib (n - 2)
+",
+                CompilerMessages.ReturnTypeMismatch,
+                3, 5, 7, 1
+            );
+        }
+
+        [Test]
         public void FirstErrorIsTheOneThrown()
         {
             var compiler = CreateCompiler(null);

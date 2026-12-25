@@ -1177,10 +1177,12 @@ namespace Lens.Resolver
         /// <param name="genericType">Generic type.</param>
         public static bool IsAppliedVersionOf(this TypeEntry type, TypeResolutionContext ctx, TypeEntry genericType)
         {
-            if (type.IsInterface && !genericType.IsInterface)
-                throw new ArgumentException(string.Format("Interface {0} cannot implement a type! ({1} given).", type.FullName, genericType.FullName));
-
             if (!type.IsGenericType || !genericType.IsGenericType)
+                return false;
+
+            // an interface is never a version of a class. That is an answer rather than a misuse:
+            // the caller is asking about whatever type the script happened to produce
+            if (type.IsInterface && !genericType.IsInterface)
                 return false;
 
             return genericType.IsInterface

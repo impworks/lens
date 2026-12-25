@@ -302,6 +302,30 @@ namespace Lens.Test.Internals
             Assert.IsTrue(TypeEntryCache.Of(to).DistanceFrom(Ctx, TypeEntryCache.Of(from)) < int.MaxValue);
         }
 
+        [Test]
+        public void AppliedVersionOf()
+        {
+            var dict = TypeEntryCache.Of<Dictionary<int, string>>();
+            var seq = TypeEntryCache.Of<IEnumerable<int>>();
+
+            Assert.IsTrue(dict.IsAppliedVersionOf(Ctx, TypeEntryCache.Of(typeof(Dictionary<,>))));
+            Assert.IsTrue(dict.IsAppliedVersionOf(Ctx, TypeEntryCache.Of(typeof(IDictionary<,>))));
+            Assert.IsTrue(seq.IsAppliedVersionOf(Ctx, TypeEntryCache.Of(typeof(IEnumerable<>))));
+
+            Assert.IsFalse(dict.IsAppliedVersionOf(Ctx, TypeEntryCache.Of(typeof(List<>))));
+            Assert.IsFalse(TypeEntryCache.Of<int>().IsAppliedVersionOf(Ctx, TypeEntryCache.Of(typeof(Dictionary<,>))));
+        }
+
+        [Test]
+        public void InterfaceIsNotAnAppliedVersionOfAClass()
+        {
+            // a question with an answer, and not a mistake on the part of whoever asks it
+            var seq = TypeEntryCache.Of<IEnumerable<int>>();
+
+            Assert.IsFalse(seq.IsAppliedVersionOf(Ctx, TypeEntryCache.Of(typeof(Dictionary<,>))));
+            Assert.IsFalse(seq.IsAppliedVersionOf(Ctx, TypeEntryCache.Of(typeof(KeyValuePair<,>))));
+        }
+
         /// <summary>
         /// Checks if the <see cref="expected"/> value are equal to the <see cref="TypeExtensions.DistanceFrom"/> call  result.
         /// </summary>

@@ -247,6 +247,21 @@ let a = 1
         }
 
         [Test]
+        public void IEnumerableConcatOfSameInterfaceType()
+        {
+            // both sides are the interface itself rather than something that implements it
+            Test(
+                @"
+fun pair:int~ (n:int) ->
+    yield n
+    yield n + 1
+
+(pair 1) + (pair 10)",
+                new[] {1, 2, 10, 11}
+            );
+        }
+
+        [Test]
         public void DictionaryConcat()
         {
             Test(
