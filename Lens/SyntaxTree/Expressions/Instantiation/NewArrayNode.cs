@@ -48,6 +48,16 @@ namespace Lens.SyntaxTree.Expressions.Instantiation
             return _itemType.MakeArray(ctx.Resolver);
         }
 
+        public override void ApplyTargetType(Context ctx, TypeEntry targetType)
+        {
+            var itemType = targetType.IsVectorArray ? targetType.ElementType : GetSequenceItemType(targetType);
+            if (itemType == null)
+                return;
+
+            foreach (var curr in Expressions)
+                EnsureLambdaInferred(ctx, curr, itemType);
+        }
+
         #endregion
 
         #region Transform

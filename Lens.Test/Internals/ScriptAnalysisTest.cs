@@ -1541,6 +1541,35 @@ strings
             }
         }
 
+        [TestCase("let v: Func<string, int>[] = new [x -> x.|]")]
+        [TestCase("let v: Func<string, int>[] = new [x -> x.Le|]")]
+        [TestCase("let v: Func<string, int>[] = new [x -> 1; x -> x.|]")]
+        [TestCase("let v: Func<string, int>[] = new [x -> x.|; x -> 1]")]
+        [TestCase("let v: Func<string, int>[] = new [\n    x -> 1\n    x -> x.|\n]")]
+        [TestCase("let v: List<Func<string, int>> = new [[x -> x.|]]")]
+        [TestCase("let v: Dictionary<int, Func<string, int>> = new { 1 => x -> x.| }")]
+        [TestCase("let v: Tuple<int, Func<string, int>> = new (1; x -> x.|)")]
+        [TestCase("let v: Func<string, int>[2d] = new @[[x -> x.|]]")]
+        [TestCase("let v: Func<string, int>[][] = new [new [x -> 1; x -> x.|]]")]
+        [TestCase("let v: Dictionary<int, List<Func<string, int>>> = new { 1 => new [[x -> x.|]] }")]
+        [TestCase("let v: Func<string, int> = x -> x.|")]
+        [TestCase("var v: Func<string, int>[]\nv = new [x -> x.|]")]
+        [TestCase("record H\n    F : Func<string, int>[]\n\nvar h = new H ()\nh.F = new [x -> x.|]")]
+        [TestCase("var a = new Func<string, int>[][1]\na[0] = new [x -> x.|]")]
+        [TestCase("let v = (new [x -> x.|]) as Func<string, int>[]")]
+        public void MembersAreOfferedOnALambdaArgumentInAContainer(string marked)
+        {
+            var before = marked.Substring(0, marked.IndexOf('|'));
+            var lines = before.Split('\n');
+
+            using (var analysis = Analyze(marked.Replace("|", "")))
+            {
+                var names = analysis.Complete(At(lines.Length, lines.Last().Length + 1)).Select(x => x.Label).ToArray();
+                Assert.Contains("Length", names);
+                Assert.Contains("Substring", names);
+            }
+        }
+
         [Test]
         public void MembersAreOfferedOnALambdaArgumentInAPipedCall()
         {

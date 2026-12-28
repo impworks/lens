@@ -325,9 +325,20 @@ namespace Lens.SyntaxTree
 
         /// <summary>
         /// Re-infers the lambda if argument types were not specified before.
+        /// A container literal passes its expected type on to the lambdas inside it.
         /// </summary>
         protected static void EnsureLambdaInferred(Context ctx, NodeBase canBeLambda, TypeEntry delegateType)
         {
+            if (canBeLambda is IContainerLiteral container)
+            {
+                // a literal that is already bound has been typed by its items: changing the
+                // delegates they become would leave it with a type they no longer have
+                if (ctx.FindExpressionType(canBeLambda) == null)
+                    container.ApplyTargetType(ctx, delegateType);
+
+                return;
+            }
+
             var lambda = canBeLambda as LambdaNode;
             if (lambda == null)
                 return;

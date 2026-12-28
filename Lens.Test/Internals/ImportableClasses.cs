@@ -107,6 +107,17 @@ namespace Lens.Test.Internals
         public Converter<int, int> Convert;
     }
 
+    /// <summary>
+    /// Every kind of location a host type can offer for a container of delegates.
+    /// </summary>
+    public class HandlerHolder
+    {
+        public Func<int, int>[] Field;
+        public Func<int, int>[] Property { get; set; }
+        public static Func<int, int>[] StaticField;
+        public static Func<int, int>[] StaticProperty { get; set; }
+    }
+
     public interface IRestriction<T> { }
 
     public class RestrictionTest: IRestriction<int>, IRestriction<KeyValuePair<int, int>> { }

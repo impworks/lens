@@ -769,6 +769,10 @@ namespace Lens.Parser
             Ensure(LexemType.Colon, ParserMessages.SymbolExpected, ':');
             var type = Ensure(ParseType, ParserMessages.VarTypeExpected);
 
+            // a single name with a value is a var_stmt that spells out its type
+            if (names.Count == 1 && Peek(LexemType.Assign))
+                return null;
+
             return new MultiVarNode
             {
                 Names = names.ToArray(),
@@ -777,7 +781,7 @@ namespace Lens.Parser
         }
 
         /// <summary>
-        /// var_stmt                                    = "var" identifier "=" expr
+        /// var_stmt                                    = "var" identifier [ ":" type ] "=" expr
         /// </summary>
         private VarNode ParseVarStmt()
         {
@@ -787,6 +791,9 @@ namespace Lens.Parser
             var node = new VarNode();
             node.Name = Ensure(LexemType.Identifier, ParserMessages.VarIdentifierExpected).Value;
 
+            if (Check(LexemType.Colon))
+                node.Type = Ensure(ParseType, ParserMessages.VarTypeExpected);
+
             Ensure(LexemType.Assign, ParserMessages.SymbolExpected, '=');
 
             node.Value = Ensure(ParseExpr, ParserMessages.InitExpressionExpected);
@@ -795,7 +802,7 @@ namespace Lens.Parser
         }
 
         /// <summary>
-        /// let_stmt                                    = "let" identifier "=" expr
+        /// let_stmt                                    = "let" identifier [ ":" type ] "=" expr
         /// </summary>
         private LetNode ParseLetStmt()
         {
@@ -804,6 +811,10 @@ namespace Lens.Parser
 
             var node = new LetNode();
             node.Name = Ensure(LexemType.Identifier, ParserMessages.VarIdentifierExpected).Value;
+
+            if (Check(LexemType.Colon))
+                node.Type = Ensure(ParseType, ParserMessages.VarTypeExpected);
+
             Ensure(LexemType.Assign, ParserMessages.SymbolExpected, '=');
             node.Value = Ensure(ParseExpr, ParserMessages.InitExpressionExpected);
 
@@ -1468,7 +1479,19 @@ namespace Lens.Parser
         }
 
         /// <summary>
-        /// init_expr_block                             = INDENT line_expr { NL line_expr } DEDENT
+        /// init_expr                                   = lambda_line_expr | line_expr
+        ///
+        /// The separators and the closing bracket delimit an item on their own, so a lambda needs
+        /// no parentheses here.
+        /// </summary>
+        private NodeBase ParseInitExpr()
+        {
+            return Attempt(ParseLambdaLineExpr)
+                   ?? Attempt(ParseLineExpr);
+        }
+
+        /// <summary>
+        /// init_expr_block                             = INDENT init_expr { NL init_expr } DEDENT
         /// </summary>
         private IEnumerable<NodeBase> ParseInitExprBlock()
         {
@@ -1478,7 +1501,7 @@ namespace Lens.Parser
             if (!Check(LexemType.Indent))
                 yield break;
 
-            yield return Ensure(ParseLineExpr, ParserMessages.InitExpressionExpected);
+            yield return Ensure(ParseInitExpr, ParserMessages.InitExpressionExpected);
 
             while (!Check(LexemType.Dedent))
             {
@@ -1486,7 +1509,7 @@ namespace Lens.Parser
                     Error(ParserMessages.ClosingBraceNewLine);
 
                 Ensure(LexemType.NewLine, ParserMessages.InitExpressionSeparatorExpected);
-                yield return Ensure(ParseLineExpr, ParserMessages.InitExpressionExpected);
+                yield return Ensure(ParseInitExpr, ParserMessages.InitExpressionExpected);
             }
         }
 
@@ -1508,13 +1531,13 @@ namespace Lens.Parser
         }
 
         /// <summary>
-        /// init_dict_expr                              = line_expr "=>" line_expr
+        /// init_dict_expr                              = line_expr "=>" init_expr
         /// </summary>
         private KeyValuePair<NodeBase, NodeBase> ParseInitDictExpr()
         {
             var key = Ensure(ParseLineExpr, ParserMessages.DictionaryKeyExpected);
             Ensure(LexemType.FatArrow, ParserMessages.SymbolExpected, "=>");
-            var value = Ensure(ParseLineExpr, ParserMessages.DictionaryValueExpected);
+            var value = Ensure(ParseInitExpr, ParserMessages.DictionaryValueExpected);
 
             return new KeyValuePair<NodeBase, NodeBase>(key, value);
         }
@@ -2469,7 +2492,7 @@ namespace Lens.Parser
         }
 
         /// <summary>
-        /// mdarray_item                                = "[" mdarray_items "]" | line_expr
+        /// mdarray_item                                = "[" mdarray_items "]" | init_expr
         ///
         /// A bare "[" starts nothing else in an expression - a list or an array literal both need
         /// a "new" in front of them - so a row and an element are told apart by the bracket alone.
@@ -2477,7 +2500,7 @@ namespace Lens.Parser
         private object ParseMultiDimArrayItem()
         {
             if (!Check(LexemType.SquareOpen))
-                return Ensure(ParseLineExpr, ParserMessages.InitExpressionExpected);
+                return Ensure(ParseInitExpr, ParserMessages.InitExpressionExpected);
 
             var nested = ParseMultiDimArrayRow();
             Ensure(LexemType.SquareClose, ParserMessages.SymbolExpected, "]");
@@ -2504,17 +2527,17 @@ namespace Lens.Parser
         }
 
         /// <summary>
-        /// init_expr_line                              = line_expr { ";" line_expr }
+        /// init_expr_line                              = init_expr { ";" init_expr }
         /// </summary>
         private IEnumerable<NodeBase> ParseInitExprLine()
         {
-            var node = Attempt(ParseLineExpr);
+            var node = Attempt(ParseInitExpr);
             if (node == null)
                 yield break;
 
             yield return node;
             while (Check(LexemType.Semicolon))
-                yield return Ensure(ParseLineExpr, ParserMessages.ExpressionExpected);
+                yield return Ensure(ParseInitExpr, ParserMessages.ExpressionExpected);
         }
 
         /// <summary>

@@ -41,8 +41,8 @@ yield_stmt <YieldNode>                      = "yield" [ "from" ] line_expr
 // let & var
 name_def_stmt <NodeBase>                    = var_multi_stmt | var_stmt | let_stmt
 var_multi_stmt <MultiVarNode>               = "var" identifier [ { "," identifier } ] ":" type
-var_stmt <VarNode>                          = "var" identifier "=" expr
-let_stmt <LetNode>                          = "let" identifier "=" expr
+var_stmt <VarNode>                          = "var" identifier [ ":" type ] "=" expr
+let_stmt <LetNode>                          = "let" identifier [ ":" type ] "=" expr
 
 // assignment
 set_stmt <NodeBase>                         = set_id_stmt | set_stmbr_stmt | set_any_stmt
@@ -95,11 +95,12 @@ new_list_block <NewListNode>                = "[" "[" init_expr_block "]" "]"
 new_array_block <NewArrayNode>              = "[" init_expr_block "]"
 new_mdarray <NewMultiDimArrayNode>          = "@[" mdarray_items "]"
 mdarray_items                               = mdarray_item { ";" mdarray_item } | INDENT mdarray_item { NL mdarray_item } DEDENT
-mdarray_item                                = "[" mdarray_items "]" | line_expr
+mdarray_item                                = "[" mdarray_items "]" | init_expr
 new_dict_block <NewDictionaryNode>          = "{" init_dict_expr_block "}"
-init_expr_block <~NodeBase>                 = INDENT line_expr { NL line_expr } DEDENT
+init_expr <NodeBase>                        = lambda_line_expr | line_expr
+init_expr_block <~NodeBase>                 = INDENT init_expr { NL init_expr } DEDENT
 init_expr_dict_block                        = INDENT init_dict_expr { NL init_dict_expr } DEDENT
-init_dict_expr                              = line_expr "=>" line_expr
+init_dict_expr                              = line_expr "=>" init_expr
 new_object_block <NewObjectNode>            = type invoke_block_args
 
 // block invocations
@@ -166,7 +167,7 @@ new_array_line <NewArrayNode>               = "[" init_expr_line "]"
 new_dict_line <NewDictionaryNode>           = "{" init_dict_expr_line "}"
 new_objarray_line <NewObjectArrayNode>      = type "[" line_expr { ";" line_expr } "]"
 new_object_line <NewObjectNode>             = type [ invoke_line_args ]
-init_expr_line <~NodeBase>                  = line_expr { ";" line_expr }
+init_expr_line <~NodeBase>                  = init_expr { ";" init_expr }
 init_expr_dict_line <~NodeBase>             = init_dict_expr { ";" init_dict_expr }
 
 // literals

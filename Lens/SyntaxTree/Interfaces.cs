@@ -1,4 +1,7 @@
-﻿namespace Lens.SyntaxTree
+﻿using Lens.Compiler;
+using Lens.Resolver;
+
+namespace Lens.SyntaxTree
 {
     /// <summary>
     /// Marks a node that can either return an object or it's address in memory.
@@ -19,5 +22,18 @@
     /// </summary>
     internal interface IMetaNode
     {
+    }
+
+    /// <summary>
+    /// Marks a literal made of other expressions, whose items can take their types from the type
+    /// the literal as a whole is expected to have.
+    /// </summary>
+    internal interface IContainerLiteral
+    {
+        /// <summary>
+        /// Tells the items which types the expected type of the literal implies for them.
+        /// A type the literal cannot produce says nothing, and is left for the caller to report.
+        /// </summary>
+        void ApplyTargetType(Context ctx, TypeEntry targetType);
     }
 }

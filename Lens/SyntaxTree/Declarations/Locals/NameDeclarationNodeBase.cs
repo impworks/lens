@@ -57,7 +57,7 @@ namespace Lens.SyntaxTree.Declarations.Locals
         public LocationEntity NameLocation { get; set; }
 
         /// <summary>
-        /// Type signature for non-initialized variables.
+        /// The type the declaration spells out. Required when there is no value to take it from.
         /// </summary>
         public TypeSignature Type { get; set; }
 
@@ -87,11 +87,9 @@ namespace Lens.SyntaxTree.Declarations.Locals
 
             try
             {
-                type = Value != null
-                    ? Value.Resolve(ctx)
-                    : (ResolvedType ?? ctx.ResolveType(Type));
-
-                type = ctx.CheckTypedExpression(Value, type);
+                type = Value != null && Type != null
+                    ? ResolveDeclaredType(ctx)
+                    : ctx.CheckTypedExpression(Value, Value != null ? Value.Resolve(ctx) : (ResolvedType ?? ctx.ResolveType(Type)));
             }
             catch (LensCompilerException)
             {
@@ -119,7 +117,9 @@ namespace Lens.SyntaxTree.Declarations.Locals
                         var name = ctx.Scope.DeclareLocal(Name, type, IsImmutable);
                         name.Declaration = NameLocation ?? this;
 
-                        if (Value != null && Value.IsConstant && ctx.UnrollConstants)
+                        // a constant that is converted to the declared type has to go through the
+                        // assignment: unrolling it would bring back the type it was written with
+                        if (Value != null && Value.IsConstant && ctx.UnrollConstants && Value.Resolve(ctx) == type)
                         {
                             name.IsConstant = true;
                             name.ConstantValue = Value.ConstantValue;
@@ -134,6 +134,24 @@ namespace Lens.SyntaxTree.Declarations.Locals
             }
 
             return base.ResolveInternal(ctx, mustReturn);
+        }
+
+        /// <summary>
+        /// Resolves the type of a declaration that spells out both the type and the value, and
+        /// checks that the one fits the other.
+        /// </summary>
+        private TypeEntry ResolveDeclaredType(Context ctx)
+        {
+            var type = ctx.ResolveType(Type);
+            CheckTypeInSafeMode(ctx, type);
+
+            EnsureLambdaInferred(ctx, Value, type);
+
+            var valueType = ctx.CheckTypedExpression(Value, allowNull: true);
+            if (!type.IsExtendablyAssignableFrom(ctx.Resolver, valueType))
+                Error(Value, CompilerMessages.IdentifierTypeMismatch, valueType, type);
+
+            return type;
         }
 
         #endregion
@@ -175,7 +193,7 @@ namespace Lens.SyntaxTree.Declarations.Locals
 
         protected bool Equals(NameDeclarationNodeBase other)
         {
-            return IsConstant.Equals(other.IsConstant) && string.Equals(Name, other.Name) && Equals(Value, other.Value);
+            return IsConstant.Equals(other.IsConstant) && string.Equals(Name, other.Name) && Equals(Type, other.Type) && Equals(Value, other.Value);
         }
 
         public override bool Equals(object obj)
@@ -192,6 +210,7 @@ namespace Lens.SyntaxTree.Declarations.Locals
             {
                 int hashCode = IsConstant.GetHashCode();
                 hashCode = (hashCode * 397) ^ (Name != null ? Name.GetHashCode() : 0);
+                hashCode = (hashCode * 397) ^ (Type != null ? Type.GetHashCode() : 0);
                 hashCode = (hashCode * 397) ^ (Value != null ? Value.GetHashCode() : 0);
                 return hashCode;
             }
