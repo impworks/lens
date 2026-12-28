@@ -238,5 +238,182 @@ invoker (x -> x + 1)
             TestError(src, CompilerMessages.DelegateArgumentsCountMismatch);
         }
 
+        #region Declarations with a type and a value
+
+        [Test]
+        public void LambdaTypedDeclaration()
+        {
+            Test("let f: Func<int, int> = x -> x + 1\nf 1", 2);
+            Test("var f: Predicate<int> = x -> x > 1\nf 2", true);
+        }
+
+        [Test]
+        public void TypedDeclarationConvertsItsValue()
+        {
+            Test("let x: double = 1\nx / 2", 0.5);
+            Test("var x: object = 1\nx = \"a\"\nx", "a");
+            Test("let x: string = null\nx ?? \"none\"", "none");
+            Test("let x: int = 1\nx + 1", 2);
+            Test("let x: int? = 1\nx.Value", 1);
+        }
+
+        [Test]
+        public void TypedDeclarationMismatchError()
+        {
+            TestError("let x: int = \"a\"\nx", CompilerMessages.IdentifierTypeMismatch);
+            TestError("let x: int = null\nx", CompilerMessages.IdentifierTypeMismatch);
+        }
+
+        [Test]
+        public void TypedDeclarationInAsyncFunction()
+        {
+            Test(@"
+use System.Threading.Tasks
+fun get:Task<int> ->
+    let fs: Func<int, int>[] = new [x -> x + 1]
+    let r: double = await (Task::FromResult 2)
+    (fs[0]) (r as int)
+
+(get ()).Result", 3);
+        }
+
+        #endregion
+
+        #region Containers
+
+        [Test]
+        public void LambdaInArray()
+        {
+            var src = @"
+var handlers: Func<int, int>[] = new [
+    x -> x + 1
+    x -> x * 2
+]
+new [ (handlers[0]) 10; (handlers[1]) 10 ]";
+            Test(src, new[] {11, 20});
+        }
+
+        [Test]
+        public void LambdaInArrayCapturesLocals()
+        {
+            var src = @"
+let k = 5
+var handlers: Func<int, int>[] = new [x -> x + k; (x:int) -> x * k]
+new [ (handlers[0]) 10; (handlers[1]) 10 ]";
+            Test(src, new[] {15, 50});
+        }
+
+        [Test]
+        public void LambdaInList()
+        {
+            Test("let fs: List<Func<int, int>> = new [[x -> x + 1]]\n(fs[0]) 1", 2);
+        }
+
+        [Test]
+        public void LambdaInInterfaceTypedContainer()
+        {
+            Test("let fs: IList<Func<int, int>> = new [x -> x + 1]\n(fs[0]) 1", 2);
+            Test("let fs: IEnumerable<Func<int, int>> = new [[x -> x + 1]]\n(fs.First ()) 1", 2);
+            Test("let fs: IDictionary<string, Func<int, int>> = new { \"a\" => x -> x + 1 }\n(fs[\"a\"]) 1", 2);
+        }
+
+        [Test]
+        public void LambdaInDictionary()
+        {
+            var src = @"
+let fs: Dictionary<string, Func<int, int>> = new {
+    ""inc"" => x -> x + 1
+    ""dbl"" => x -> x * 2
+}
+new [ (fs[""inc""]) 10; (fs[""dbl""]) 10 ]";
+            Test(src, new[] {11, 20});
+        }
+
+        [Test]
+        public void LambdaInTuple()
+        {
+            Test("let t: Tuple<int, Func<int, int>> = new (3; x -> x + 1)\nt.Item2 t.Item1", 4);
+        }
+
+        [Test]
+        public void LambdaInMultiDimArray()
+        {
+            var src = @"
+let fs: Func<int, int>[2d] = new @[[x -> x + 1; x -> x + 2]; [x -> x + 3; x -> x + 4]]
+(fs[1; 0]) 10";
+            Test(src, 13);
+        }
+
+        [Test]
+        public void LambdaInNestedContainers()
+        {
+            Test("let fs: Func<int, int>[][] = new [new [x -> x + 1]; new [x -> x * 2]]\n(fs[1][0]) 10", 20);
+            Test("let fs: Dictionary<string, List<Tuple<int, Func<int, int>>>> = new { \"a\" => new [[new (3; x -> x + 1)]] }\nlet t = fs[\"a\"][0]\nt.Item2 t.Item1", 4);
+        }
+
+        [Test]
+        public void LambdaInContainerBecomesTheDeclaredDelegate()
+        {
+            Test("let ps: Predicate<int>[] = new [x -> x > 1; (x:int) -> x > 2]\n(ps[1].GetType ()).Name", "Predicate`1");
+        }
+
+        [Test]
+        public void LambdaInContainerAssignment()
+        {
+            Test("var fs: Func<int, int>[]\nfs = new [x -> x + 1]\n(fs[0]) 1", 2);
+            Test("var fs = new [new [(x:int) -> x]]\nfs[0] = new [x -> x + 1]\n(fs[0][0]) 1", 2);
+            Test("record Holder\n    Fs : Func<int, int>[]\n\nvar h = new Holder ()\nh.Fs = new [x -> x + 1]\n(h.Fs[0]) 1", 2);
+        }
+
+        [Test]
+        public void LambdaInContainerCast()
+        {
+            Test("let fs = (new [x -> x + 1]) as Func<int, int>[]\n(fs[0]) 1", 2);
+        }
+
+        [TestCase("var v: {0}\nv = {1}", "v")]
+        [TestCase("var h = new Lens.Test.Internals.HandlerHolder ()\nh.Field = {1}", "h.Field")]
+        [TestCase("var h = new Lens.Test.Internals.HandlerHolder ()\nh.Property = {1}", "h.Property")]
+        [TestCase("Lens.Test.Internals.HandlerHolder::StaticField = {1}", "Lens.Test.Internals.HandlerHolder::StaticField")]
+        [TestCase("Lens.Test.Internals.HandlerHolder::StaticProperty = {1}", "Lens.Test.Internals.HandlerHolder::StaticProperty")]
+        [TestCase("var a = new {0}[1]\na[0] = {1}", "a[0]")]
+#if !NET_CLASSIC
+        [TestCase("var a = new {0}[2]\na[^1] = {1}", "a[1]")]
+#endif
+        [TestCase("var a = new [[ null as {0} ]]\na[0] = {1}", "a[0]")]
+        [TestCase("var a = new Dictionary<string, {0}> ()\na[\"k\"] = {1}", "a[\"k\"]")]
+        [TestCase("var v: {0}\nlet set = -> v = {1}\nset ()", "v")]
+        public void LambdaInContainerAssignedToALocation(string assignment, string location)
+        {
+            var src = assignment.Replace("{0}", "Func<int, int>[]").Replace("{1}", "new [x -> x + 1; x -> x * 2]");
+            Test(src + "\nlet r = " + location + "\n(r[1]) 10", 20);
+        }
+
+        [TestCase("Func<int, int>[]", "new [x -> x + 1]", "(v[0]) 10")]
+        [TestCase("List<Func<int, int>>", "new [[x -> x + 1]]", "(v[0]) 10")]
+        [TestCase("Dictionary<string, Func<int, int>>", "new { \"a\" => x -> x + 1 }", "(v[\"a\"]) 10")]
+        [TestCase("Tuple<string, Func<int, int>>", "new (\"a\"; x -> x + 1)", "v.Item2 10")]
+        [TestCase("Func<int, int>[][]", "new [new [x -> 1; x -> x + 1]]", "(v[0][1]) 10")]
+        [TestCase("List<List<Func<int, int>>>", "new [[new [[x -> x + 1]]]]", "(v[0][0]) 10")]
+        [TestCase("Dictionary<string, Func<int, int>[]>", "new { \"a\" => new [x -> x + 1] }", "(v[\"a\"][0]) 10")]
+        [TestCase("Tuple<int, Tuple<int, Func<int, int>>>", "new (1; new (2; x -> x + 1))", "v.Item2.Item2 10")]
+        public void EveryContainerTakesItsLambdaTypesFromTheLocation(string type, string value, string use)
+        {
+            Test($"var v: {type} = {value}\n{use}", 11);
+            Test($"var v: {type}\nv = {value}\n{use}", 11);
+            Test($"record Holder\n    F : {type}\n\nvar h = new Holder ()\nh.F = {value}\nlet v = h.F\n{use}", 11);
+            Test($"var d = new Dictionary<int, {type}> ()\nd[1] = {value}\nlet v = d[1]\n{use}", 11);
+        }
+
+        [Test]
+        public void LambdaInContainerErrors()
+        {
+            TestError("let fs = new [x -> x + 1]", CompilerMessages.LambdaArgTypeUnknown);
+            TestError("let fs: object = new [x -> x + 1]\nfs", CompilerMessages.LambdaArgTypeUnknown);
+            TestError("let fs: Func<int, int>[] = new [(x y) -> x + y]\nfs", CompilerMessages.LambdaArgumentsCountMismatch);
+            TestError("let fs: Func<int, int>[] = new [x -> true]\nfs", CompilerMessages.IdentifierTypeMismatch);
+        }
+
+        #endregion
     }
 }

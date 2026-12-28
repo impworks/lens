@@ -47,6 +47,16 @@ namespace Lens.SyntaxTree.Expressions.Instantiation
             return TypeEntryCache.Of(typeof(List<>)).MakeGeneric(ctx.Resolver, new[] {_itemType});
         }
 
+        public override void ApplyTargetType(Context ctx, TypeEntry targetType)
+        {
+            var itemType = GetTargetArguments(targetType, typeof(List<>))?[0] ?? GetSequenceItemType(targetType);
+            if (itemType == null)
+                return;
+
+            foreach (var curr in Expressions)
+                EnsureLambdaInferred(ctx, curr, itemType);
+        }
+
         #endregion
 
         #region Transform

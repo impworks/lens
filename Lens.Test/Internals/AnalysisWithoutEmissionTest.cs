@@ -66,6 +66,15 @@ f 2");
         }
 
         [Test]
+        public void LambdasInATypedContainerAreCheckedWithoutEmission()
+        {
+            Assert.IsTrue(Analyze("let fs: Func<int, int>[] = new [x -> x + 1]\nfs").Diagnostics.IsEmpty);
+
+            AssertReports(Analyze("let fs = new [x -> x + 1]\nfs"), CompilerMessages.LambdaArgTypeUnknown);
+            AssertReports(Analyze("let fs: Func<int, int>[] = new [x -> true]\nfs"), CompilerMessages.IdentifierTypeMismatch);
+        }
+
+        [Test]
         public void AnalysingARecordBuildsNoAssembly()
         {
             var ctx = Analyze(@"

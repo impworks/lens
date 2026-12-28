@@ -60,6 +60,19 @@ namespace Lens.SyntaxTree.Expressions.Instantiation
             return TypeEntryCache.Of(typeof(Dictionary<,>)).MakeGeneric(ctx.Resolver, new[] {_keyType, _valueType});
         }
 
+        public override void ApplyTargetType(Context ctx, TypeEntry targetType)
+        {
+            var args = GetTargetArguments(targetType, typeof(Dictionary<,>), typeof(IDictionary<,>), typeof(IReadOnlyDictionary<,>));
+            if (args == null)
+                return;
+
+            foreach (var curr in Expressions)
+            {
+                EnsureLambdaInferred(ctx, curr.Key, args[0]);
+                EnsureLambdaInferred(ctx, curr.Value, args[1]);
+            }
+        }
+
         #endregion
 
         #region Transform

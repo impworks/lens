@@ -9,7 +9,7 @@ namespace Lens.SyntaxTree.Expressions.Instantiation
     /// <summary>
     /// Base node for collections: dictionaries, arrays, lists, etc.
     /// </summary>
-    internal abstract class CollectionNodeBase<T> : NodeBase
+    internal abstract class CollectionNodeBase<T> : NodeBase, IContainerLiteral
     {
         #region Constructor
 
@@ -50,6 +50,42 @@ namespace Lens.SyntaxTree.Expressions.Instantiation
 
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Tells the items which types the expected type of the collection implies for them.
+        /// </summary>
+        public abstract void ApplyTargetType(Context ctx, TypeEntry targetType);
+
+        /// <summary>
+        /// Returns the type arguments of the expected type if it is an instantiation of one of the
+        /// given definitions, or null if it is anything else.
+        /// </summary>
+        protected static TypeEntry[] GetTargetArguments(TypeEntry targetType, params Type[] definitions)
+        {
+            if (!targetType.IsGenericType)
+                return null;
+
+            var definition = targetType.GetGenericDefinition();
+            return definitions.Any(x => definition == TypeEntryCache.Of(x))
+                ? targetType.GenericArguments
+                : null;
+        }
+
+        /// <summary>
+        /// Returns the item type of the expected type if it is an interface that both arrays and
+        /// lists implement, or null if it is anything else.
+        /// </summary>
+        protected static TypeEntry GetSequenceItemType(TypeEntry targetType)
+        {
+            return GetTargetArguments(
+                targetType,
+                typeof(IEnumerable<>),
+                typeof(ICollection<>),
+                typeof(IList<>),
+                typeof(IReadOnlyCollection<>),
+                typeof(IReadOnlyList<>)
+            )?[0];
         }
 
         #endregion

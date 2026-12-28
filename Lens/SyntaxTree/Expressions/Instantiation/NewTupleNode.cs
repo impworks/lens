@@ -42,6 +42,19 @@ namespace Lens.SyntaxTree.Expressions.Instantiation
             return TypeEntryCache.Of(FunctionalHelper.CreateTupleType(TypeEntry.Materialize(_types)));
         }
 
+        public override void ApplyTargetType(Context ctx, TypeEntry targetType)
+        {
+            if (!targetType.IsTupleType())
+                return;
+
+            var itemTypes = targetType.GenericArguments;
+            if (itemTypes.Length != Expressions.Count)
+                return;
+
+            for (var idx = 0; idx < itemTypes.Length; idx++)
+                EnsureLambdaInferred(ctx, Expressions[idx], itemTypes[idx]);
+        }
+
         #endregion
 
         #region Transform

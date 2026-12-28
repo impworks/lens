@@ -186,6 +186,13 @@ fun hypo:double (a:int b:int) ->
         }
 
         [Test]
+        public void TypedVariableDeclaration()
+        {
+            TestParser("var v: int = 1", new VarNode("v") {Type = "int", Value = Expr.Int(1)});
+            TestParser("let v: int = 1", new LetNode("v") {Type = "int", Value = Expr.Int(1)});
+        }
+
+        [Test]
         public void ConstantDeclaration()
         {
             var src = @"let v = 1 + 1";

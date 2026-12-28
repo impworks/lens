@@ -14,7 +14,7 @@ namespace Lens.SyntaxTree.Expressions.Instantiation
     /// The array itself is rectangular, so every row at a given level must have the same length as
     /// its neighbours, which is what binding checks before anything is emitted.
     /// </summary>
-    internal class NewMultiDimArrayNode : NodeBase
+    internal class NewMultiDimArrayNode : NodeBase, IContainerLiteral
     {
         #region Fields
 
@@ -70,6 +70,15 @@ namespace Lens.SyntaxTree.Expressions.Instantiation
             }
 
             return _itemType.MakeArray(ctx.Resolver, _dimensions.Count);
+        }
+
+        public void ApplyTargetType(Context ctx, TypeEntry targetType)
+        {
+            if (!targetType.IsArray || targetType.IsVectorArray)
+                return;
+
+            foreach (var curr in Expressions)
+                EnsureLambdaInferred(ctx, curr, targetType.ElementType);
         }
 
         /// <summary>
