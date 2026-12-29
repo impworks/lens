@@ -73,6 +73,16 @@ namespace Lens.Compiler.Entities
         public List<GenericParameterEntity> GenericParameters;
 
         /// <summary>
+        /// The attributes to be written into the assembly, or null if there are none.
+        /// </summary>
+        public List<AttributeEntity> Attributes;
+
+        /// <summary>
+        /// What the [Obsolete] attribute of the declaration says, or null if it has none.
+        /// </summary>
+        public ObsoleteInfo Obsolete;
+
+        /// <summary>
         /// The number of generic parameters the type declares.
         /// </summary>
         public int GenericParameterCount => GenericParameters?.Count ?? 0;
@@ -276,6 +286,10 @@ namespace Lens.Compiler.Entities
                 foreach (var iface in Interfaces)
                     TypeBuilder.AddInterfaceImplementation(iface.Materialize());
 
+            if (Attributes != null)
+                foreach (var curr in Attributes)
+                    TypeBuilder.SetCustomAttribute(curr.CreateBuilder());
+
             // a builder that arrives back from reflection - as the definition of an instantiation,
             // say - must resolve to this declaration and not to a bare wrapper around the builder,
             // or the two would be different entries for the same type
@@ -317,7 +331,7 @@ namespace Lens.Compiler.Entities
                 foreach (var currGroup in groups)
                 foreach (var currMethod in currGroup.Value)
                     if (currMethod.IsPure)
-                        CreatePureWrapper(currMethod);
+                        Context.WithinDeclaration(currMethod.Obsolete, () => CreatePureWrapper(currMethod));
             }
         }
 

@@ -1,4 +1,6 @@
-﻿namespace Lens.Compiler.Entities
+﻿using Lens.Resolver;
+
+namespace Lens.Compiler.Entities
 {
     /// <summary>
     /// The base class of a type-contained entity.
@@ -30,6 +32,11 @@
         /// The kind of the current entity.
         /// </summary>
         public TypeContentsKind Kind;
+
+        /// <summary>
+        /// What the entity's [Obsolete] attribute says, or null if it has none.
+        /// </summary>
+        public virtual ObsoleteInfo Obsolete { get; set; }
 
         /// <summary>
         /// The analysis half of preparation: resolves everything the declaration itself states -

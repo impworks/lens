@@ -56,8 +56,8 @@ namespace Lens
                     return Message;
 
                 return EndLocation == null
-                    ? string.Format(Message + "\n" + CompilerMessages.Location, StartLocation.Value)
-                    : string.Format(Message + "\n" + CompilerMessages.LocationSpan, StartLocation.Value, EndLocation.Value);
+                    ? Message + "\n" + string.Format(CompilerMessages.Location, StartLocation.Value)
+                    : Message + "\n" + string.Format(CompilerMessages.LocationSpan, StartLocation.Value, EndLocation.Value);
             }
         }
 

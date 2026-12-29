@@ -13,6 +13,11 @@ namespace Lens.SyntaxTree.Operators.TypeBased
 
         protected override TypeEntry ResolveInternal(Context ctx, bool mustReturn = true)
         {
+            // the type is needed no sooner than the check is emitted, but an editor never emits,
+            // and has to report what is wrong with the type all the same
+            if (Type == null)
+                CheckTypeInSafeMode(ctx, ctx.ResolveType(TypeSignature));
+
             return TypeEntryCache.Of<bool>();
         }
 

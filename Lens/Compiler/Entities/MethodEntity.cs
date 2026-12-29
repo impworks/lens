@@ -72,6 +72,20 @@ namespace Lens.Compiler.Entities
         public override bool IsVoid => ReturnType.IsVoid();
 
         /// <summary>
+        /// The attributes to be written into the assembly, or null if there are none.
+        /// </summary>
+        public List<AttributeEntity> Attributes;
+
+        /// <summary>
+        /// An imported method has no declaration in the script: the attribute is on the method itself.
+        /// </summary>
+        public override ObsoleteInfo Obsolete
+        {
+            get => IsImported ? ObsoleteInfo.Of(_methodInfo) : base.Obsolete;
+            set => base.Obsolete = value;
+        }
+
+        /// <summary>
         /// The signature of method's return type.
         /// </summary>
         public TypeSignature ReturnTypeSignature;
@@ -200,6 +214,10 @@ namespace Lens.Compiler.Entities
 
             if (ExplicitOverride != null)
                 ContainerType.TypeBuilder.DefineMethodOverride(MethodBuilder, ExplicitOverride);
+
+            if (Attributes != null)
+                foreach (var curr in Attributes)
+                    MethodBuilder.SetCustomAttribute(curr.CreateBuilder());
 
             Generator = MethodBuilder.GetILGenerator(Context.IlStreamSize);
 

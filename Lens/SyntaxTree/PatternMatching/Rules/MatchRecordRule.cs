@@ -52,6 +52,8 @@ namespace Lens.SyntaxTree.PatternMatching.Rules
                 Error(Identifier, CompilerMessages.PatternNotValidRecord, Identifier.FullSignature);
 
             _type = ctx.ResolvePatternType(typeEntity, expressionType);
+            ctx.CheckObsolete(Identifier, _type);
+
             if (!_type.IsExtendablyAssignableFrom(ctx.Resolver, expressionType) && !expressionType.IsExtendablyAssignableFrom(ctx.Resolver, _type))
                 Error(CompilerMessages.PatternTypeMatchImpossible, _type, expressionType);
 
@@ -65,6 +67,7 @@ namespace Lens.SyntaxTree.PatternMatching.Rules
                 try
                 {
                     var field = ctx.ResolveField(_type, fieldRule.Name.FullSignature);
+                    ctx.CheckObsolete(fieldRule.Name, field);
                     subBindings.AddRange(fieldRule.Rule.Resolve(ctx, field.FieldType));
                 }
                 catch (KeyNotFoundException)
@@ -91,9 +94,15 @@ namespace Lens.SyntaxTree.PatternMatching.Rules
 
             foreach (var fieldRule in FieldRules)
             {
+                // located where the field is named: the same problem found in the pattern and in
+                // its expansion is then one problem rather than two
+                var member = Expr.GetMember(Expr.Cast(expression, _type), fieldRule.Name.FullSignature);
+                member.StartLocation = fieldRule.Name.StartLocation;
+                member.EndLocation = fieldRule.Name.EndLocation;
+
                 var rules = fieldRule.Rule.Expand(
                     ctx,
-                    Expr.GetMember(Expr.Cast(expression, _type), fieldRule.Name.FullSignature),
+                    member,
                     nextStatement
                 );
 

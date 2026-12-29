@@ -198,6 +198,7 @@ namespace Lens.SyntaxTree.Expressions.GetSet
             try
             {
                 var evt = ctx.ResolveEvent(type, node.MemberName);
+                ctx.CheckObsolete(this, evt);
 //				node.Value = Expr.CastTransparent(node.Value, evt.EventHandlerType);
                 return new EventNode(evt, node, _operatorType == LexemType.Plus);
             }

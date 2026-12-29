@@ -763,6 +763,11 @@ namespace Lens.SyntaxTree
             };
         }
 
+        public static AttributeNode Attribute(TypeSignature name, params NodeBase[] args)
+        {
+            return new AttributeNode {Name = name, Arguments = args.ToList()};
+        }
+
         public static FunctionArgument Arg(string name, bool isRef = false)
         {
             return new FunctionArgument {Name = name, Type = TypeEntryCache.Of<UnspecifiedType>(), IsRefArgument = isRef};

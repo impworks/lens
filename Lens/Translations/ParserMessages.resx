@@ -366,4 +366,19 @@
   <data name="DeclareTypeAliasTargetExpected" xml:space="preserve">
     <value>LE2084: The type a declared alias stands for is expected!</value>
   </data>
+  <data name="AttributeNameExpected" xml:space="preserve">
+    <value>LE2085: The name of an attribute is expected!</value>
+  </data>
+  <data name="AttributeSeparatorExpected" xml:space="preserve">
+    <value>LE2086: An attribute must be followed by a newline!</value>
+  </data>
+  <data name="AttributeTargetExpected" xml:space="preserve">
+    <value>LE2087: An attribute must be followed by a function, a record, a type, a record field or a type label!</value>
+  </data>
+  <data name="AttributePositionalArgumentAfterNamed" xml:space="preserve">
+    <value>LE2088: A positional argument of an attribute cannot follow a named one!</value>
+  </data>
+  <data name="AttributeArgumentValueExpected" xml:space="preserve">
+    <value>LE2089: A value of the named attribute argument is expected!</value>
+  </data>
 </root>

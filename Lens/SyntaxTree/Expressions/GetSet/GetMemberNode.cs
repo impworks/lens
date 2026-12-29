@@ -85,6 +85,8 @@ namespace Lens.SyntaxTree.Expressions.GetSet
             CheckMemberInSafeMode(ctx, _property);
             CheckMemberInSafeMode(ctx, _method);
 
+            ctx.CheckObsolete(this, (WrapperBase) _field ?? (WrapperBase) _property ?? _method);
+
             // a rank > 1 array answers Length through Array.Length like any other property:
             // ldlen would read the bounds table instead of an element count
             if (Expression != null && Expression.Resolve(ctx).IsVectorArray && MemberName == "Length")

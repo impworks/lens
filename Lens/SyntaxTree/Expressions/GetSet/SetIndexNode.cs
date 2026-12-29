@@ -87,6 +87,8 @@ namespace Lens.SyntaxTree.Expressions.GetSet
 
                     _writesThroughRef = true;
                 }
+
+                ctx.CheckObsolete(this, _indexer);
             }
 
             var valDestType = exprType.IsArray

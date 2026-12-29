@@ -92,6 +92,23 @@ fun desribe:string (arr:object[]) ->
         case [x; y; ...z] then fmt "array with {0}, {1} and {2} more items" x y z.Length
 ```
 
+Attributes on functions, records, types, record fields and type labels:
+
+```csharp
+@Obsolete "use distance instead" true
+fun dist:int (a:int b:int) -> b - a
+
+use System.Runtime.Serialization
+
+@DataContract
+record User
+    @DataMember Name="user_name" Order=1
+    Name : string
+    Age : int
+```
+
+Positional arguments are passed to the attribute's constructor, and `Name=value` sets its property or field. All of them must be constants. The compiler respects `Obsolete` wherever it comes from: using anything marked with it is a warning, or an error if the attribute says so.
+
 ### Supported frameworks
 
 LENS targets `net47`, `netstandard2.0`, and `net11.0`.

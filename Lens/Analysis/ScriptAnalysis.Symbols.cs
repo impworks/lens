@@ -37,6 +37,10 @@ namespace Lens.Analysis
             if (lexem == null || lexem.Type != LexemType.Identifier)
                 return null;
 
+            // a member of the attribute, whatever the script itself may call by the same name
+            if (AttributeArgumentNames().Any(x => SameSpan(x, SpanOf(lexem))))
+                return null;
+
             var symbol = FindLocalSymbol(position) ?? FindGlobalSymbol(lexem);
 
             // a type written after a 'new' is being called, not merely named, and which of its
@@ -497,13 +501,36 @@ namespace Lens.Analysis
         }
 
         /// <summary>
+        /// Every place an attribute sets one of its own properties or fields by name.
+        /// </summary>
+        private IEnumerable<TextSpan> AttributeArgumentNames()
+        {
+            foreach (var curr in _parser.Nodes)
+            {
+                var targets = new List<IAttributeTarget>();
+
+                if (curr is IAttributeTarget target)
+                    targets.Add(target);
+
+                if (curr is RecordDefinitionNode record)
+                    targets.AddRange(record.Entries);
+
+                if (curr is TypeDefinitionNode type)
+                    targets.AddRange(type.Entries);
+
+                foreach (var argument in targets.SelectMany(x => x.Attributes).SelectMany(x => x.NamedArguments))
+                    yield return SpanOf(argument.NameLocation);
+            }
+        }
+
+        /// <summary>
         /// Every identifier that names a global, which is every identifier spelling it that is
         /// neither reached through a '.' nor claimed by a local.
         /// </summary>
         private IReadOnlyList<TextSpan> GlobalSpans(string name)
         {
             var taken = new HashSet<string>(
-                _context.LocalSymbols.SelectMany(LocalSpans).Select(Key)
+                _context.LocalSymbols.SelectMany(LocalSpans).Concat(AttributeArgumentNames()).Select(Key)
             );
 
             var result = new List<TextSpan>();

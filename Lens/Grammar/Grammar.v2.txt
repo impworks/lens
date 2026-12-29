@@ -1,6 +1,6 @@
 ﻿// globals
 main <~NodeBase>                            = stmt { NL stmt } EOF
-stmt <NodeBase>                             = declare_block | use | record_def | type_def | fun_def | local_stmt
+stmt <NodeBase>                             = declare_block | use | [ attributes ] ( record_def | type_def | fun_def ) | local_stmt
 
 // namespace & type signatures
 namespace <TypeSignature>                   = identifier { "." identifier }
@@ -21,11 +21,16 @@ declare_prop <DeclaredProperty>             = ( "var" | "let" ) identifier ":" t
 declare_fun <DeclaredFunction>              = "fun" identifier [ ":" type ] [ fun_args ]
 declare_type <DeclaredTypeAlias>            = "type" identifier "=" type
 
+// attributes
+attributes <~AttributeNode>                 = attribute NL { attribute NL }
+attribute <AttributeNode>                   = "@" namespace { get_expr } { attribute_named_arg }
+attribute_named_arg <AttributeNamedArgument> = identifier "=" get_expr
+
 // structures
 use <UseNode>                               = "use" namespace
-record_def <RecordDefinitionNode>           = "record" identifier [ type_params ] INDENT record_stmt { NL record_stmt } DEDENT
+record_def <RecordDefinitionNode>           = "record" identifier [ type_params ] INDENT [ attributes ] record_stmt { NL [ attributes ] record_stmt } DEDENT
 record_stmt <RecordField>                   = identifier ":" type
-type_def <TypeDefinitionNode>               = "type" identifier [ type_params ] INDENT type_stmt { NL type_stmt } DEDENT
+type_def <TypeDefinitionNode>               = "type" identifier [ type_params ] INDENT [ attributes ] type_stmt { NL [ attributes ] type_stmt } DEDENT
 type_stmt <TypeLabel>                       = identifier [ "of" type ]
 fun_def <FunctionNode>                      = [ "pure" ] "fun" identifier [ type_params ] [ ":" type ] fun_args "->" block
 fun_args <~FunctionArgument>                = fun_arg | fun_arg_list

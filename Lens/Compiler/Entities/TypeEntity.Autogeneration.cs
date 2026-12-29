@@ -48,7 +48,10 @@ namespace Lens.Compiler.Entities
         /// </summary>
         private TypeEntry FieldTypeOf(FieldEntity field)
         {
-            return field.Type ?? (field.Type = Context.ResolveType(field.TypeSignature));
+            if (field.Type == null)
+                Context.WithinDeclaration(field.Obsolete, () => field.Type = Context.ResolveType(field.TypeSignature));
+
+            return field.Type;
         }
 
         /// <summary>
@@ -183,6 +186,7 @@ namespace Lens.Compiler.Entities
             var pure = CreateMethod(pureName, method.ReturnTypeSignature, pureArgs, true, prepare: !method.IsGeneric);
             pure.GenericParameters = Context.CloneGenericParameters(method.GenericParameters, pureName);
             pure.Body = method.Body;
+            pure.Obsolete = method.Obsolete;
 
             var argCount = method.Arguments != null
                 ? method.Arguments.Count

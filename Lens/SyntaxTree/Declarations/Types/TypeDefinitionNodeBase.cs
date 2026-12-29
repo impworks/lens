@@ -6,7 +6,7 @@ namespace Lens.SyntaxTree.Declarations.Types
     /// <summary>
     /// A base node for algebraic types and records.
     /// </summary>
-    internal abstract class TypeDefinitionNodeBase<T> : NodeBase
+    internal abstract class TypeDefinitionNodeBase<T> : NodeBase, IAttributeTarget
         where T : LocationEntity
     {
         #region Constructor
@@ -14,6 +14,7 @@ namespace Lens.SyntaxTree.Declarations.Types
         protected TypeDefinitionNodeBase()
         {
             Entries = new List<T>();
+            Attributes = new List<AttributeNode>();
         }
 
         #endregion
@@ -43,13 +44,18 @@ namespace Lens.SyntaxTree.Declarations.Types
         /// </summary>
         public List<TypeParameterDefinition> TypeParameters { get; set; }
 
+        /// <summary>
+        /// The attributes written above the type.
+        /// </summary>
+        public List<AttributeNode> Attributes { get; set; }
+
         #endregion
 
         #region Debug
 
         protected bool Equals(TypeDefinitionNodeBase<T> other)
         {
-            return string.Equals(Name, other.Name) && Entries.SequenceEqual(other.Entries);
+            return string.Equals(Name, other.Name) && Entries.SequenceEqual(other.Entries) && Attributes.SequenceEqual(other.Attributes);
         }
 
         public override bool Equals(object obj)

@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -107,12 +108,13 @@ namespace Lens.Parser
         }
 
         /// <summary>
-        /// stmt                                        = declare_block | using | record_def | type_def | fun_def | local_stmt
+        /// stmt                                        = declare_block | using | [ attributes ] ( record_def | type_def | fun_def ) | local_stmt
         /// </summary>
         private NodeBase ParseStmt()
         {
             return Attempt(ParseDeclareBlock)
                    ?? Attempt(ParseUsing)
+                   ?? Attempt(ParseAttributedDef)
                    ?? Attempt(ParseRecordDef)
                    ?? Attempt(ParseTypeDef)
                    ?? Attempt(ParseFunDef)
@@ -459,6 +461,112 @@ namespace Lens.Parser
         #region Structures
 
         /// <summary>
+        /// [ attributes ] ( record_def | type_def | fun_def )
+        ///
+        /// The attributes and the declaration they are written above.
+        /// </summary>
+        private NodeBase ParseAttributedDef()
+        {
+            var attributes = ParseAttributes();
+            if (attributes.Count == 0)
+                return null;
+
+            var node = Attempt(ParseRecordDef)
+                       ?? Attempt(ParseTypeDef)
+                       ?? Attempt(ParseFunDef) as NodeBase;
+
+            if (node == null)
+                Error(ParserMessages.AttributeTargetExpected);
+
+            ((IAttributeTarget) node).Attributes = attributes;
+            return node;
+        }
+
+        /// <summary>
+        /// [ attributes ] ( record_stmt | type_stmt )
+        ///
+        /// The attributes and the record field or the type label they are written above. They are
+        /// not a part of the entry's own location, which is where its name is looked for.
+        /// </summary>
+        private T ParseAttributedEntry<T>(Func<T> getter)
+            where T : LocationEntity, IAttributeTarget
+        {
+            var attributes = ParseAttributes();
+            if (attributes.Count > 0 && !Peek(LexemType.Identifier))
+                Error(ParserMessages.AttributeTargetExpected);
+
+            var entry = Bind(getter);
+            entry.Attributes = attributes;
+            return entry;
+        }
+
+        /// <summary>
+        /// attributes                                  = attribute NL { attribute NL }
+        /// </summary>
+        private List<AttributeNode> ParseAttributes()
+        {
+            var attributes = new List<AttributeNode>();
+
+            while (Peek(LexemType.AtSign))
+            {
+                attributes.Add(Bind(ParseAttribute));
+
+                // where the block ends, it is the declaration that is missing rather than the newline
+                if (!PeekAny(LexemType.Eof, LexemType.Dedent))
+                    Ensure(LexemType.NewLine, ParserMessages.AttributeSeparatorExpected);
+            }
+
+            return attributes;
+        }
+
+        /// <summary>
+        /// attribute                                   = "@" namespace { get_expr } { attribute_named_arg }
+        /// </summary>
+        private AttributeNode ParseAttribute()
+        {
+            Ensure(LexemType.AtSign, ParserMessages.SymbolExpected, '@');
+
+            var node = new AttributeNode {Name = Ensure(ParseNamespace, ParserMessages.AttributeNameExpected)};
+
+            while (!Peek(LexemType.Identifier, LexemType.Assign))
+            {
+                var argument = Attempt(ParseGetExpr);
+                if (argument == null)
+                    return node;
+
+                node.Arguments.Add(argument);
+            }
+
+            while (Peek(LexemType.Identifier, LexemType.Assign))
+                node.NamedArguments.Add(Bind(ParseAttributeNamedArgument));
+
+            var position = _lexemId;
+            if (Attempt(ParseGetExpr) != null)
+            {
+                _lexemId = position;
+                Error(ParserMessages.AttributePositionalArgumentAfterNamed);
+            }
+
+            return node;
+        }
+
+        /// <summary>
+        /// attribute_named_arg                         = identifier "=" get_expr
+        /// </summary>
+        private AttributeNamedArgument ParseAttributeNamedArgument()
+        {
+            var name = Ensure(LexemType.Identifier, ParserMessages.AttributeNameExpected);
+            Ensure(LexemType.Assign, ParserMessages.SymbolExpected, '=');
+
+            return new AttributeNamedArgument
+            {
+                Name = name.Value,
+                NameLocation = name,
+                Value = Ensure(ParseGetExpr, ParserMessages.AttributeArgumentValueExpected)
+            };
+        }
+
+        /// <summary>
         /// using                                       = "using" namespace NL
         /// </summary>
         private UseNode ParseUsing()
@@ -473,7 +581,7 @@ namespace Lens.Parser
         }
 
         /// <summary>
-        /// record_def                                  = "record" identifier [ type_params ] INDENT record_stmt { NL record_stmt } DEDENT
+        /// record_def                                  = "record" identifier [ type_params ] INDENT [ attributes ] record_stmt { NL [ attributes ] record_stmt } DEDENT
         /// </summary>
         private RecordDefinitionNode ParseRecordDef()
         {
@@ -488,13 +596,13 @@ namespace Lens.Parser
             node.TypeParameters = ParseTypeParams();
             Ensure(LexemType.Indent, ParserMessages.RecordIndentExpected);
 
-            var field = Bind(ParseRecordStmt);
+            var field = ParseAttributedEntry(ParseRecordStmt);
             node.Entries.Add(field);
 
             while (!Check(LexemType.Dedent))
             {
                 Ensure(LexemType.NewLine, ParserMessages.RecordSeparatorExpected);
-                field = Bind(ParseRecordStmt);
+                field = ParseAttributedEntry(ParseRecordStmt);
                 node.Entries.Add(field);
             }
 
@@ -516,7 +624,7 @@ namespace Lens.Parser
         }
 
         /// <summary>
-        /// type_def                                    = "type" identifier [ type_params ] INDENT type_stmt { type_stmt } DEDENT
+        /// type_def                                    = "type" identifier [ type_params ] INDENT [ attributes ] type_stmt { NL [ attributes ] type_stmt } DEDENT
         /// </summary>
         private TypeDefinitionNode ParseTypeDef()
         {
@@ -531,13 +639,13 @@ namespace Lens.Parser
             node.TypeParameters = ParseTypeParams();
             Ensure(LexemType.Indent, ParserMessages.TypeIndentExpected);
 
-            var field = Bind(ParseTypeStmt);
+            var field = ParseAttributedEntry(ParseTypeStmt);
             node.Entries.Add(field);
 
             while (!Check(LexemType.Dedent))
             {
                 Ensure(LexemType.NewLine, ParserMessages.TypeSeparatorExpected);
-                field = Bind(ParseTypeStmt);
+                field = ParseAttributedEntry(ParseTypeStmt);
                 node.Entries.Add(field);
             }
 
