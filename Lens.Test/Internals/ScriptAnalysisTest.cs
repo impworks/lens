@@ -1193,6 +1193,34 @@ fun shift:Point (p:Point) -> new Point (p.X + 1)"))
             CollectionAssert.DoesNotContain(CompleteAt("use Lens.Test.Internals\n@Mark $\nfun f:int -> 1", "\n"), "MethodOnly");
         }
 
+        [TestCase("@Mark $", "Order=")]
+        [TestCase("@Mark Or$", "Order=")]
+        [TestCase("@Mark \"a b\" 1 $", "Order=")]
+        [TestCase("@Mark \"Order=1\" $", "Order=")]
+        [TestCase("@Mark (1 + 2) Flag=true $", "Order=")]
+        [TestCase("@Lens.Test.Internals.Mark $", "Order=")]
+        [TestCase("@Mark Or$der=1", "Order")]
+        [TestCase("@Mark Order=1 $", null)]
+        [TestCase("@Mark $ Order=1", null)]
+        [TestCase("@Mark Comment=$", null)]
+        [TestCase("@Mark Comment= $", null)]
+        [TestCase("@Mark \"a $", null)]
+        [TestCase("@Mark (1 + $", null)]
+        [TestCase("@Mark // $", null)]
+        [TestCase("@Unknown $", null)]
+        [TestCase("let x = $", null)]
+        public void NamedArgumentsAreOffered(string line, string expected)
+        {
+            foreach (var newline in new[] {"\n", "\r\n"})
+            {
+                var names = CompleteAt("use Lens.Test.Internals\n" + line + "\nfun f:int -> 1", newline);
+                Assert.AreEqual(expected, names.SingleOrDefault(x => x.StartsWith("Order")));
+
+                // whatever else is in scope is still there
+                CollectionAssert.Contains(names, "true");
+            }
+        }
+
         private static string[] CompleteAt(string script, string newline)
         {
             var before = script.Substring(0, script.IndexOf('$'));

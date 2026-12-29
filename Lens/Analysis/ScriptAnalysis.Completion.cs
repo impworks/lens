@@ -53,7 +53,7 @@ namespace Lens.Analysis
             var newPrefix = FindNewPrefix(position);
 
             return newPrefix == null
-                ? CompleteNames(position)
+                ? CompleteNamedArguments(position).Concat(CompleteNames(position)).ToArray()
                 : CompleteTypes(newPrefix);
         }
 
@@ -181,6 +181,61 @@ namespace Lens.Analysis
             {
                 if (seen.Add(curr))
                     result.Add(new CompletionEntry(curr, SymbolKind.Namespace, prefix.Length == 0 ? curr : prefix + "." + curr));
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// The named arguments that may still be added to the attribute the caret is in, together
+        /// with the '=' that has to follow. Empty anywhere else.
+        /// </summary>
+        private IReadOnlyList<CompletionEntry> CompleteNamedArguments(LexemLocation position)
+        {
+            var result = new List<CompletionEntry>();
+
+            var caret = IndexOf(position);
+            if (caret < 0)
+                return result;
+
+            var start = caret;
+            while (start > 0 && Source[start - 1] != '\n')
+                start--;
+
+            var end = caret;
+            while (end < Source.Length && Source[end] != '\r' && Source[end] != '\n')
+                end++;
+
+            // without the literals, whatever is left that looks like syntax is syntax
+            var line = Literal.Replace(Source.Substring(start, end - start), x => new string('"', x.Length));
+
+            var match = AttributeArguments.Match(line.Substring(0, caret - start));
+            if (!match.Success || match.Value.Count(x => x == '(') != match.Value.Count(x => x == ')'))
+                return result;
+
+            Type type;
+            try
+            {
+                type = _context.FindAttributeType(new TypeSignature(match.Groups["name"].Value), out _, out _)?.Materialize();
+            }
+            catch (Exception)
+            {
+                return result;
+            }
+
+            if (type == null)
+                return result;
+
+            // the one under the caret is being replaced rather than repeated, and has its '=' already
+            var word = match.Groups["word"].Index;
+            var existing = NamedArgument.Matches(line).Cast<Match>().ToArray();
+            var used = new HashSet<string>(existing.Where(x => x.Index != word).Select(x => x.Groups["name"].Value));
+            var suffix = existing.Any(x => x.Index == word) ? "" : "=";
+
+            foreach (var curr in Context.AttributeMembersOf(type))
+            {
+                if (!used.Contains(curr.Key))
+                    result.Add(new CompletionEntry(curr.Key + suffix, SymbolKind.Member, TypeNames.Of(curr.Value)));
             }
 
             return result;
@@ -494,6 +549,31 @@ namespace Lens.Analysis
         /// </summary>
         private static readonly Regex AttributeName = new Regex(
             @"^(?<indent>[ \t]*)@[ \t]*(?<prefix>[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*\.)?[A-Za-z0-9_]*$",
+            RegexOptions.Compiled
+        );
+
+        /// <summary>
+        /// An attribute whose name is complete, up to a place where its next argument may begin:
+        /// after a space, unless that space follows the '=' of an argument waiting for its value.
+        /// </summary>
+        private static readonly Regex AttributeArguments = new Regex(
+            @"^[ \t]*@[ \t]*(?<name>[A-Za-z_][A-Za-z0-9_.]*)([ \t]|[ \t][^/]*[^=/ \t][ \t])[ \t]*(?<word>[A-Za-z0-9_]*)$",
+            RegexOptions.Compiled
+        );
+
+        /// <summary>
+        /// An argument of an attribute given by name.
+        /// </summary>
+        private static readonly Regex NamedArgument = new Regex(
+            @"\b(?<name>[A-Za-z_][A-Za-z0-9_]*)[ \t]*=",
+            RegexOptions.Compiled
+        );
+
+        /// <summary>
+        /// A string or a character, including one that has not been closed yet.
+        /// </summary>
+        private static readonly Regex Literal = new Regex(
+            @"@""[^""]*(""|$)|""(\\.|[^""\\])*(""|$)|'(\\.|[^'\\])*('|$)",
             RegexOptions.Compiled
         );
 

@@ -14,7 +14,7 @@ stdio. There is no second implementation of anything to drift out of step.
 |---|---|
 | Syntax highlighting | The TextMate grammar from the VS Code extension, registered as a grammar repository. |
 | Diagnostics | Everything the compiler finds, as you type, in the error list and squiggled in the editor. |
-| Completion | Instance members after `.`, static members after `::`, type names after `new`, attributes after `@` that fit the declaration below, namespaces in a `use` directive, and every name in scope elsewhere. |
+| Completion | Instance members after `.`, static members after `::`, type names after `new`, attributes after `@` that fit the declaration below, their named arguments, namespaces in a `use` directive, and every name in scope elsewhere. |
 | Quick info | The type or signature of whatever is under the pointer. |
 | Go to definition | Locals, arguments, functions, records, algebraic types and record fields. |
 | Find all references | The same set. |
