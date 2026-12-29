@@ -40,6 +40,8 @@ namespace Lens.Compiler
             if (TrackTypeReferences)
                 RecordTypeReference(signature, result);
 
+            CheckObsoleteSignature(signature, result);
+
             return result;
         }
 
@@ -153,6 +155,7 @@ namespace Lens.Compiler
                 Name = name,
                 DeclaringType = type,
 
+                ObsoleteSource = () => fi.Obsolete,
                 FieldInfoSource = () => declared.MemberOf(fi.FieldBuilder),
                 IsStatic = fi.IsStatic,
 
@@ -594,6 +597,7 @@ namespace Lens.Compiler
                 ArgumentTypes = parameters,
                 ReturnType = TypeEntryCache.Of(found.ReturnType),
 
+                ObsoleteSource = () => ObsoleteInfo.Of(found),
                 MethodInfoSource = () => found
             };
 
@@ -1000,6 +1004,7 @@ namespace Lens.Compiler
                 IsLiteral = field.IsLiteral,
                 FieldType = SubstituteIntoInstantiation(field.FieldType, instantiation),
 
+                ObsoleteSource = () => ObsoleteInfo.Of(field),
                 FieldInfoSource = () => MemberOfInstantiation(field, instantiation)
             };
         }
@@ -1029,6 +1034,7 @@ namespace Lens.Compiler
                 IsVirtual = any.IsVirtual,
                 PropertyType = SubstituteIntoInstantiation(pty.PropertyType, instantiation),
 
+                ObsoleteSource = () => ObsoleteInfo.Of(pty),
                 GetterSource = () => MemberOfInstantiation(getter, instantiation),
                 SetterSource = () => MemberOfInstantiation(setter, instantiation)
             };
@@ -1055,6 +1061,7 @@ namespace Lens.Compiler
                 IsStatic = remover.IsStatic,
                 EventHandlerType = SubstituteIntoInstantiation(evt.EventHandlerType, instantiation),
 
+                ObsoleteSource = () => ObsoleteInfo.Of(evt),
                 AddMethodSource = () => MemberOfInstantiation(adder, instantiation),
                 RemoveMethodSource = () => MemberOfInstantiation(remover, instantiation)
             };
@@ -1164,6 +1171,7 @@ namespace Lens.Compiler
                 ArgumentTypes = found.GetParameters().Select(p => SubstituteIntoInstantiation(p.ParameterType, instantiation)).ToArray(),
                 ReturnType = SubstituteIntoInstantiation(found.ReturnType, instantiation),
 
+                ObsoleteSource = () => ObsoleteInfo.Of(best.Property),
                 MethodInfoSource = () => MemberOfInstantiation(found, instantiation)
             };
         }
@@ -1250,6 +1258,7 @@ namespace Lens.Compiler
                 IsVariadic = ReflectionHelper.IsVariadic(ctor),
                 OmittedArguments = OmittedArgumentsOf(ctor, found.ArgumentTypes, found.OmittedCount),
 
+                ObsoleteSource = () => ObsoleteInfo.Of(ctor),
                 ConstructorInfoSource = () => MemberOfInstantiation(ctor, instantiation)
             };
         }
@@ -1361,6 +1370,7 @@ namespace Lens.Compiler
                 ArgumentTypes = found.ArgumentTypes,
                 ReturnType = SubstituteIntoInstantiation(info.ReturnType, instantiation),
 
+                ObsoleteSource = () => ObsoleteInfo.Of(info),
                 MethodInfoSource = () => MemberOfInstantiation(info, instantiation)
             };
 
@@ -1503,6 +1513,7 @@ namespace Lens.Compiler
                                            ArgumentTypes = m.GetParameters().Select(p => SubstituteIntoInstantiation(p.ParameterType, instantiation)).ToArray(),
                                            ReturnType = SubstituteIntoInstantiation(m.ReturnType, instantiation),
 
+                                           ObsoleteSource = () => ObsoleteInfo.Of(m),
                                            MethodInfoSource = () => MemberOfInstantiation(m, instantiation)
                                        }
                                    )
@@ -1550,6 +1561,7 @@ namespace Lens.Compiler
                 IsPartiallyApplied = isPartial,
                 IsVariadic = method.IsVariadic,
 
+                ObsoleteSource = () => method.Obsolete,
                 MethodInfoSource = () => declared.MemberOf(method.MethodInfo),
                 ArgumentTypes = method.GetArgumentTypes(this).Select(declared.Substitute).ToArray(),
                 ReturnType = declared.Substitute(method.ReturnType)

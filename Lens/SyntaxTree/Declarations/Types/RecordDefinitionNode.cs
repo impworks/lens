@@ -1,4 +1,6 @@
-﻿using Lens.Compiler;
+﻿using System.Collections.Generic;
+using System.Linq;
+using Lens.Compiler;
 
 namespace Lens.SyntaxTree.Declarations.Types
 {
@@ -14,7 +16,7 @@ namespace Lens.SyntaxTree.Declarations.Types
     /// <summary>
     /// Definition of a record entry.
     /// </summary>
-    internal class RecordField : LocationEntity
+    internal class RecordField : LocationEntity, IAttributeTarget
     {
         #region Fields
 
@@ -22,6 +24,11 @@ namespace Lens.SyntaxTree.Declarations.Types
         /// The name of the entry.
         /// </summary>
         public string Name { get; set; }
+
+        /// <summary>
+        /// The attributes written above the entry.
+        /// </summary>
+        public List<AttributeNode> Attributes { get; set; } = new List<AttributeNode>();
 
         /// <summary>
         /// The type of the entry.
@@ -34,7 +41,7 @@ namespace Lens.SyntaxTree.Declarations.Types
 
         protected bool Equals(RecordField other)
         {
-            return string.Equals(Name, other.Name) && Equals(Type, other.Type);
+            return string.Equals(Name, other.Name) && Equals(Type, other.Type) && Attributes.SequenceEqual(other.Attributes);
         }
 
         public override bool Equals(object obj)

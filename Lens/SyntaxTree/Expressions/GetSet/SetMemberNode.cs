@@ -51,6 +51,8 @@ namespace Lens.SyntaxTree.Expressions.GetSet
             CheckMemberInSafeMode(ctx, _field);
             CheckMemberInSafeMode(ctx, _property);
 
+            ctx.CheckObsolete(this, (WrapperBase) _field ?? _property);
+
             return TypeEntryCache.Of<UnitType>();
         }
 

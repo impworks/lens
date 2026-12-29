@@ -57,6 +57,7 @@ namespace Lens.SyntaxTree.Expressions.GetSet
             try
             {
                 _getter = ctx.ResolveIndexer(exprType, idxTypes, true);
+                ctx.CheckObsolete(this, _getter);
 
             // what may be passed by reference is decided here rather than while emitting, because
             // an editor binds the tree and never emits: a check that lives in EmitInternal is one

@@ -17,6 +17,17 @@ namespace Lens.Resolver
         public TypeEntry DeclaringType;
 
         public bool IsStatic;
+
+        /// <summary>
+        /// Reads the member's [Obsolete] attribute on demand: a lookup weighs many members and
+        /// only the one it settles on is ever asked.
+        /// </summary>
+        public Func<ObsoleteInfo> ObsoleteSource;
+
+        /// <summary>
+        /// What the member's [Obsolete] attribute says, or null if it has none.
+        /// </summary>
+        public ObsoleteInfo Obsolete => ObsoleteSource?.Invoke();
     }
 
     /// <summary>

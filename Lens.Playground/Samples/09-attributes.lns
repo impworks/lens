@@ -1,0 +1,19 @@
+use System.Text.Json
+use System.Text.Json.Serialization
+
+// An attribute is written on a line of its own, above what it applies to.
+record User
+    @JsonInclude            // records consist of fields, which the serializer skips by default
+    @JsonPropertyName "user_name"
+    Name : string
+
+    @JsonInclude
+    @JsonPropertyName "user_age"
+    Age : int
+
+let json = "{\"user_name\": \"Alice\", \"user_age\": 30}"
+let user = JsonSerializer::Deserialize<User> json
+println $"{user.Name} is {user.Age}"
+
+// and back again
+println (JsonSerializer::Serialize<User> user)

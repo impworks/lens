@@ -103,7 +103,8 @@ namespace Lens.Test.Features
         [Test]
         public void StringVerbatimLiteralIncorrectError()
         {
-            TestError("@hello", LexerMessages.UnknownLexem);
+            // without the quote this is an attribute, and there is nothing for it to be applied to
+            TestError("@hello", ParserMessages.AttributeTargetExpected);
         }
 
         [Test]

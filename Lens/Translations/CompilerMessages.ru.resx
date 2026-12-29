@@ -792,4 +792,40 @@
   <data name="ForeachRangeNotStartBased" xml:space="preserve">
     <value>LE3224: Нельзя пройти по диапазону с опущенной или отсчитываемой от конца границей, так как границу не от чего отсчитывать!</value>
   </data>
+  <data name="AttributeTypeInvalid" xml:space="preserve">
+    <value>LE3225: Тип '{0}' не может быть использован как атрибут: требуется неабстрактный тип хоста, унаследованный от System.Attribute!</value>
+  </data>
+  <data name="AttributeArgumentNotConstant" xml:space="preserve">
+    <value>LE3226: Аргументом атрибута может быть только литерал, элемент перечисления, константное поле или 'typeof' от типа хоста!</value>
+  </data>
+  <data name="AttributeConstructorNotFound" xml:space="preserve">
+    <value>LE3227: У атрибута '{0}' нет конструктора, принимающего такие аргументы!</value>
+  </data>
+  <data name="AttributeConstructorAmbiguous" xml:space="preserve">
+    <value>LE3228: У атрибута '{0}' есть несколько конструкторов, одинаково подходящих для таких аргументов!</value>
+  </data>
+  <data name="AttributeTargetMismatch" xml:space="preserve">
+    <value>LE3229: Атрибут '{0}' не может быть применен к этому объявлению, допустимые цели: {1}!</value>
+  </data>
+  <data name="AttributeDuplicated" xml:space="preserve">
+    <value>LE3230: Атрибут '{0}' не может быть применен более одного раза!</value>
+  </data>
+  <data name="ObsoleteEntity" xml:space="preserve">
+    <value>LE3231: '{0}' устарел!</value>
+  </data>
+  <data name="ObsoleteEntityMessage" xml:space="preserve">
+    <value>LE3232: '{0}' устарел: {1}</value>
+  </data>
+  <data name="AttributeMemberNotFound" xml:space="preserve">
+    <value>LE3233: У атрибута '{0}' нет публичного свойства или поля с именем '{1}'!</value>
+  </data>
+  <data name="AttributeMemberReadOnly" xml:space="preserve">
+    <value>LE3234: '{0}.{1}' доступно только для чтения и не может быть задано именованным аргументом!</value>
+  </data>
+  <data name="AttributeMemberDuplicated" xml:space="preserve">
+    <value>LE3235: Именованный аргумент '{0}' указан более одного раза!</value>
+  </data>
+  <data name="AttributeMemberTypeMismatch" xml:space="preserve">
+    <value>LE3236: Именованному аргументу '{0}' типа '{1}' нельзя присвоить значение типа '{2}'!</value>
+  </data>
 </root>

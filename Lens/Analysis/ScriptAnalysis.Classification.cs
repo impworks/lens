@@ -78,6 +78,9 @@ namespace Lens.Analysis
         /// </summary>
         private void ClassifyDeclarations(SemanticClassification target)
         {
+            foreach (var curr in AttributeArgumentNames())
+                target.Add(curr, TokenKind.Field);
+
             foreach (var curr in _parser.Nodes)
             {
                 if (curr is FunctionNode fun)

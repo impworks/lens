@@ -101,6 +101,8 @@ namespace Lens.SyntaxTree.Expressions.GetSet
                     Error(CompilerMessages.FunctionInvocationAmbiguous, Identifier);
 
                 _method = methods[0];
+                ctx.CheckObsolete(this, _method);
+
                 return TypeEntryCache.Of(FunctionalHelper.CreateFuncType(_method.ReturnType.Materialize(), TypeEntry.Materialize(_method.GetArgumentTypes(ctx))));
             }
             catch (KeyNotFoundException)
@@ -133,6 +135,7 @@ namespace Lens.SyntaxTree.Expressions.GetSet
                         _labelType = type.TypeInfo;
                     }
 
+                    ctx.CheckObsolete(this, _labelType);
                     return _labelType;
                 }
                 catch (KeyNotFoundException)

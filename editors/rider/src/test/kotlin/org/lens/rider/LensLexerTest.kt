@@ -67,6 +67,16 @@ class LensLexerTest {
     }
 
     @Test
+    fun `an attribute is not a verbatim string`() {
+        assertTokens(
+            "@Mark \"a\"",
+            LensTokenTypes.OPERATOR to "@",
+            LensTokenTypes.IDENTIFIER to "Mark",
+            LensTokenTypes.STRING to "\"a\""
+        )
+    }
+
+    @Test
     fun `a regex literal takes its options`() {
         assertTokens(
             "#a.b#ig 1",

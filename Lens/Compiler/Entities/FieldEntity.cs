@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Emit;
 using Lens.Resolver;
 using Lens.Translations;
@@ -34,6 +35,11 @@ namespace Lens.Compiler.Entities
         /// Type of the values that can be saved in the field.
         /// </summary>
         public TypeEntry Type;
+
+        /// <summary>
+        /// The attributes to be written into the assembly, or null if there are none.
+        /// </summary>
+        public List<AttributeEntity> Attributes;
 
         /// <summary>
         /// Assembly-level field builder.
@@ -79,6 +85,10 @@ namespace Lens.Compiler.Entities
             ResolveSelf();
 
             FieldBuilder = ContainerType.TypeBuilder.DefineField(Name, Type.Materialize(), attrs);
+
+            if (Attributes != null)
+                foreach (var curr in Attributes)
+                    FieldBuilder.SetCustomAttribute(curr.CreateBuilder());
         }
 
         #endregion

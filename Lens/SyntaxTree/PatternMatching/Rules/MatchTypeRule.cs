@@ -42,6 +42,8 @@ namespace Lens.SyntaxTree.PatternMatching.Rules
                 Error(Identifier, CompilerMessages.PatternNotValidType, Identifier.FullSignature);
 
             _type = ctx.ResolvePatternType(typeEntity, expressionType);
+            ctx.CheckObsolete(Identifier, _type);
+
             if (!_type.IsExtendablyAssignableFrom(ctx.Resolver, expressionType) && !expressionType.IsExtendablyAssignableFrom(ctx.Resolver, _type))
                 Error(CompilerMessages.PatternTypeMatchImpossible, _type, expressionType);
 

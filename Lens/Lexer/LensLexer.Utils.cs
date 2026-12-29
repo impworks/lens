@@ -94,6 +94,7 @@ namespace Lens.Lexer
             new StaticLexemDefinition("|", LexemType.BitOr),
             new StaticLexemDefinition("^", LexemType.BitXor),
 
+            new StaticLexemDefinition("@", LexemType.AtSign),
             new StaticLexemDefinition("::", LexemType.DoubleСolon),
             new StaticLexemDefinition(":", LexemType.Colon),
             new StaticLexemDefinition(",", LexemType.Comma),

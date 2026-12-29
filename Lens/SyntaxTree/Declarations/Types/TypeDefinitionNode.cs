@@ -1,4 +1,6 @@
-﻿using Lens.Compiler;
+﻿using System.Collections.Generic;
+using System.Linq;
+using Lens.Compiler;
 
 namespace Lens.SyntaxTree.Declarations.Types
 {
@@ -14,7 +16,7 @@ namespace Lens.SyntaxTree.Declarations.Types
     /// <summary>
     /// Definition of an algebraic type entry.
     /// </summary>
-    internal class TypeLabel : LocationEntity
+    internal class TypeLabel : LocationEntity, IAttributeTarget
     {
         #region Fields
 
@@ -22,6 +24,11 @@ namespace Lens.SyntaxTree.Declarations.Types
         /// The name of the entry.
         /// </summary>
         public string Name { get; set; }
+
+        /// <summary>
+        /// The attributes written above the entry.
+        /// </summary>
+        public List<AttributeNode> Attributes { get; set; } = new List<AttributeNode>();
 
         /// <summary>
         /// The tag associated with the entry.
@@ -39,7 +46,7 @@ namespace Lens.SyntaxTree.Declarations.Types
 
         protected bool Equals(TypeLabel other)
         {
-            return string.Equals(Name, other.Name) && Equals(TagType, other.TagType);
+            return string.Equals(Name, other.Name) && Equals(TagType, other.TagType) && Attributes.SequenceEqual(other.Attributes);
         }
 
         public override bool Equals(object obj)

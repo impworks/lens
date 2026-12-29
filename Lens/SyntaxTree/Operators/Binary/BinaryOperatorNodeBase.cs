@@ -61,7 +61,10 @@ namespace Lens.SyntaxTree.Operators.Binary
 
                 // cannot be generic
                 if (OverloadedMethod != null)
+                {
+                    ctx.CheckObsolete(this, OverloadedMethod);
                     return OverloadedMethod.ReturnType;
+                }
             }
 
             if (IsNumericOperator)

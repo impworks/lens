@@ -146,6 +146,9 @@ namespace Lens.Compiler
             Machine = Ctx.CreateType(name, isSealed: true, prepare: false, genericParameters: _machineParameters);
             Machine.Kind = TypeEntityKind.Closure;
 
+            // the body moves into the machine, and is as obsolete there as it was in the function
+            Machine.Obsolete = Method.Obsolete;
+
             CreateField(EntityNames.StateFieldName, new TypeSignature("int"));
 
             DeclareProtocolFields();

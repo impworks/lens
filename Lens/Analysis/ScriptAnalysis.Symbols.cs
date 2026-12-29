@@ -37,6 +37,10 @@ namespace Lens.Analysis
             if (lexem == null || lexem.Type != LexemType.Identifier)
                 return null;
 
+            // an attribute is never anything the script declares, whatever goes by the same name
+            if (AttributeNameAt(lexem) != null || AttributeArgumentNames().Any(x => SameSpan(x, SpanOf(lexem))))
+                return FindAttributeSymbol(lexem);
+
             var symbol = FindLocalSymbol(position) ?? FindGlobalSymbol(lexem);
 
             // a type written after a 'new' is being called, not merely named, and which of its
@@ -177,6 +181,81 @@ namespace Lens.Analysis
             return ReferenceEquals(receiver, null)
                 ? null
                 : BuildRecordFieldSymbol(receiver.Name, name);
+        }
+
+        /// <summary>
+        /// An attribute or a member of one that a named argument sets, described by what it takes.
+        /// Null when the attribute is unknown.
+        /// </summary>
+        private ScriptSymbol FindAttributeSymbol(Lexem lexem)
+        {
+            var name = AttributeNameAt(lexem);
+            var isMember = name == null;
+
+            // the arguments of an attribute stand on its line, so its name is the closest one before
+            for (var idx = IndexOfLexem(lexem) - 1; name == null && idx >= 0; idx--)
+            {
+                if (Lexems[idx].Type == LexemType.AtSign)
+                    name = AttributeNameAt(Lexems[idx + 1]);
+            }
+
+            if (name == null)
+                return null;
+
+            string detail;
+            try
+            {
+                var type = _context.FindAttributeType(new TypeSignature(name), out _, out _);
+                if (ReferenceEquals(type, null))
+                    return null;
+
+                detail = isMember
+                    ? DescribeMember(type, false, lexem.Value)
+                    : DescribeAttribute(name, type.Materialize());
+            }
+            catch (Exception)
+            {
+                // a tooltip that says nothing beats one that stops the editor
+                return null;
+            }
+
+            return detail == null
+                ? null
+                : new ScriptSymbol(
+                    lexem.Value,
+                    isMember ? SymbolKind.Member : SymbolKind.HostType,
+                    detail,
+                    null,
+                    new[] {SpanOf(lexem)},
+                    false,
+                    RenameRefusedForExternal
+                );
+        }
+
+        /// <summary>
+        /// The whole name of the attribute a lexem is a part of the name of, or null if it is not.
+        ///
+        /// Read off the lexem stream rather than off the tree: an attribute being typed has nothing
+        /// below it to be applied to yet, does not parse, and is the one being asked about.
+        /// </summary>
+        private string AttributeNameAt(Lexem lexem)
+        {
+            var start = IndexOfLexem(lexem);
+            if (start < 0 || lexem.Type != LexemType.Identifier)
+                return null;
+
+            var end = start;
+
+            while (start >= 2 && Lexems[start - 1].Type == LexemType.Dot && Lexems[start - 2].Type == LexemType.Identifier)
+                start -= 2;
+
+            if (start == 0 || Lexems[start - 1].Type != LexemType.AtSign)
+                return null;
+
+            while (end + 2 < Lexems.Count && Lexems[end + 1].Type == LexemType.Dot && Lexems[end + 2].Type == LexemType.Identifier)
+                end += 2;
+
+            return string.Join(".", Lexems.Skip(start).Take(end - start + 1).Where(x => x.Type == LexemType.Identifier).Select(x => x.Value));
         }
 
         /// <summary>
@@ -497,13 +576,36 @@ namespace Lens.Analysis
         }
 
         /// <summary>
+        /// Every place an attribute sets one of its own properties or fields by name.
+        /// </summary>
+        private IEnumerable<TextSpan> AttributeArgumentNames()
+        {
+            foreach (var curr in _parser.Nodes)
+            {
+                var targets = new List<IAttributeTarget>();
+
+                if (curr is IAttributeTarget target)
+                    targets.Add(target);
+
+                if (curr is RecordDefinitionNode record)
+                    targets.AddRange(record.Entries);
+
+                if (curr is TypeDefinitionNode type)
+                    targets.AddRange(type.Entries);
+
+                foreach (var argument in targets.SelectMany(x => x.Attributes).SelectMany(x => x.NamedArguments))
+                    yield return SpanOf(argument.NameLocation);
+            }
+        }
+
+        /// <summary>
         /// Every identifier that names a global, which is every identifier spelling it that is
         /// neither reached through a '.' nor claimed by a local.
         /// </summary>
         private IReadOnlyList<TextSpan> GlobalSpans(string name)
         {
             var taken = new HashSet<string>(
-                _context.LocalSymbols.SelectMany(LocalSpans).Select(Key)
+                _context.LocalSymbols.SelectMany(LocalSpans).Concat(AttributeArgumentNames()).Select(Key)
             );
 
             var result = new List<TextSpan>();
@@ -519,6 +621,10 @@ namespace Lens.Analysis
                 {
                     var previous = Lexems[i - 1].Type;
                     if (previous == LexemType.Dot || previous == LexemType.NullSafeDot || previous == LexemType.DoubleСolon)
+                        continue;
+
+                    // the name of an attribute, which the script cannot declare
+                    if (previous == LexemType.AtSign)
                         continue;
                 }
 
@@ -698,6 +804,35 @@ namespace Lens.Analysis
                 // a type still under construction answers nothing about itself
                 return null;
             }
+        }
+
+        /// <summary>
+        /// How an attribute can be written, one line per constructor, followed by what can be set
+        /// by name: '@DataMember ()' and 'Name:string Order:int'. An argument that may be left out
+        /// is in square brackets.
+        /// </summary>
+        private static string DescribeAttribute(string name, Type type)
+        {
+            var lines = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+                            .Select(x => x.GetParameters())
+                            .Where(x => x.All(p => Context.IsAttributeValueType(p.ParameterType)))
+                            .Select(x => $"@{name} ({string.Join(" ", x.Select(DescribeAttributeParameter))})")
+                            .ToList();
+
+            var members = Context.AttributeMembersOf(type).Select(x => $"{x.Key}:{TypeNames.Of(x.Value)}").ToArray();
+            if (members.Length > 0)
+                lines.Add("// named arguments: " + string.Join(" ", members));
+
+            return lines.Count == 0 ? null : string.Join("\n", lines);
+        }
+
+        private static string DescribeAttributeParameter(ParameterInfo parameter)
+        {
+            if (parameter.IsDefined(typeof(ParamArrayAttribute), false))
+                return $"{parameter.Name}:{TypeNames.Of(parameter.ParameterType.GetElementType())}...";
+
+            var text = $"{parameter.Name}:{TypeNames.Of(parameter.ParameterType)}";
+            return parameter.IsOptional ? $"[{text}]" : text;
         }
 
         /// <summary>

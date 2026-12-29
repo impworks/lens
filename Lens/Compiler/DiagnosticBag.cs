@@ -29,6 +29,11 @@ namespace Lens.Compiler
         public int Count => _items.Count;
 
         /// <summary>
+        /// The number of errors (as opposed to warnings) recorded so far.
+        /// </summary>
+        public int ErrorCount => _items.Count(x => x.Severity == DiagnosticSeverity.Error);
+
+        /// <summary>
         /// Checks whether at least one error (as opposed to a warning) has been reported.
         /// </summary>
         public bool HasErrors => _items.Any(x => x.Severity == DiagnosticSeverity.Error);

@@ -806,5 +806,50 @@ namespace Lens.Translations {
                 return ResourceManager.GetString("DeclareTypeAliasTargetExpected", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE2085: The name of an attribute is expected!.
+        /// </summary>
+        public static string AttributeNameExpected {
+            get {
+                return ResourceManager.GetString("AttributeNameExpected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE2086: An attribute must be followed by a newline!.
+        /// </summary>
+        public static string AttributeSeparatorExpected {
+            get {
+                return ResourceManager.GetString("AttributeSeparatorExpected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE2087: An attribute must be followed by a function, a record, a type, a record field or a type label!.
+        /// </summary>
+        public static string AttributeTargetExpected {
+            get {
+                return ResourceManager.GetString("AttributeTargetExpected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE2088: A positional argument of an attribute cannot follow a named one!.
+        /// </summary>
+        public static string AttributePositionalArgumentAfterNamed {
+            get {
+                return ResourceManager.GetString("AttributePositionalArgumentAfterNamed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE2089: A value of the named attribute argument is expected!.
+        /// </summary>
+        public static string AttributeArgumentValueExpected {
+            get {
+                return ResourceManager.GetString("AttributeArgumentValueExpected", resourceCulture);
+            }
+        }
     }
 }

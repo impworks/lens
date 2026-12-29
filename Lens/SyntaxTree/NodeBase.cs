@@ -29,6 +29,8 @@ namespace Lens.SyntaxTree
             if (cached != null)
                 return cached;
 
+            var outerSource = ctx.EnterSource(this);
+
             try
             {
                 var type = ResolveInternal(ctx, mustReturn);
@@ -42,6 +44,10 @@ namespace Lens.SyntaxTree
                     ex.BindToLocation(this);
 
                 throw;
+            }
+            finally
+            {
+                ctx.CurrentSource = outerSource;
             }
         }
 
@@ -76,6 +82,21 @@ namespace Lens.SyntaxTree
             if (child?.Node == null)
                 return;
 
+            // whatever the node expands into has no location of its own and is reported against it
+            var outerSource = ctx.EnterSource(child.Node);
+
+            try
+            {
+                TransformChildCore(ctx, child, mustReturn);
+            }
+            finally
+            {
+                ctx.CurrentSource = outerSource;
+            }
+        }
+
+        private static void TransformChildCore(Context ctx, NodeChild child, bool mustReturn)
+        {
             child.Node.Resolve(ctx, mustReturn);
             var sub = child.Node.Expand(ctx, mustReturn);
             if (sub != null)

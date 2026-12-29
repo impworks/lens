@@ -143,6 +143,8 @@ namespace Lens.SyntaxTree.Expressions.Instantiation
                 return type;
             }
 
+            ctx.CheckObsolete(this, binding.Constructor);
+
             ApplyLambdaArgTypes(ctx);
 
             return ResolvePartial(binding.Constructor, type, binding.ArgTypes);

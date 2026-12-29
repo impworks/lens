@@ -39,7 +39,10 @@ namespace Lens.SyntaxTree.Operators.Unary
 
                     // cannot be generic
                     if (OverloadedMethod != null)
+                    {
+                        ctx.CheckObsolete(this, OverloadedMethod);
                         return OverloadedMethod.ReturnType;
+                    }
                 }
                 catch
                 {

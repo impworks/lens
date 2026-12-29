@@ -366,4 +366,19 @@
   <data name="DeclareTypeAliasTargetExpected" xml:space="preserve">
     <value>LE2084: Ожидается тип, для которого объявляется псевдоним!</value>
   </data>
+  <data name="AttributeNameExpected" xml:space="preserve">
+    <value>LE2085: Ожидается имя атрибута!</value>
+  </data>
+  <data name="AttributeSeparatorExpected" xml:space="preserve">
+    <value>LE2086: После атрибута ожидается перевод строки!</value>
+  </data>
+  <data name="AttributeTargetExpected" xml:space="preserve">
+    <value>LE2087: После атрибута ожидается функция, запись, тип, поле записи или метка типа!</value>
+  </data>
+  <data name="AttributePositionalArgumentAfterNamed" xml:space="preserve">
+    <value>LE2088: Позиционный аргумент атрибута не может следовать за именованным!</value>
+  </data>
+  <data name="AttributeArgumentValueExpected" xml:space="preserve">
+    <value>LE2089: Ожидается значение именованного аргумента атрибута!</value>
+  </data>
 </root>

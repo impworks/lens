@@ -792,4 +792,40 @@
   <data name="ForeachRangeNotStartBased" xml:space="preserve">
     <value>LE3224: A range with an omitted or end-based bound cannot be iterated over, because there is nothing for the bound to be counted from!</value>
   </data>
+  <data name="AttributeTypeInvalid" xml:space="preserve">
+    <value>LE3225: Type '{0}' cannot be used as an attribute, because it is not a concrete host type derived from System.Attribute!</value>
+  </data>
+  <data name="AttributeArgumentNotConstant" xml:space="preserve">
+    <value>LE3226: An attribute argument must be a literal, an enumeration member, a constant field or a 'typeof' of a host type!</value>
+  </data>
+  <data name="AttributeConstructorNotFound" xml:space="preserve">
+    <value>LE3227: Attribute '{0}' has no constructor that accepts these arguments!</value>
+  </data>
+  <data name="AttributeConstructorAmbiguous" xml:space="preserve">
+    <value>LE3228: Attribute '{0}' has several constructors that accept these arguments equally well!</value>
+  </data>
+  <data name="AttributeTargetMismatch" xml:space="preserve">
+    <value>LE3229: Attribute '{0}' cannot be applied to this declaration, its valid targets are: {1}!</value>
+  </data>
+  <data name="AttributeDuplicated" xml:space="preserve">
+    <value>LE3230: Attribute '{0}' cannot be applied more than once!</value>
+  </data>
+  <data name="ObsoleteEntity" xml:space="preserve">
+    <value>LE3231: '{0}' is obsolete!</value>
+  </data>
+  <data name="ObsoleteEntityMessage" xml:space="preserve">
+    <value>LE3232: '{0}' is obsolete: {1}</value>
+  </data>
+  <data name="AttributeMemberNotFound" xml:space="preserve">
+    <value>LE3233: Attribute '{0}' does not have a public property or field called '{1}'!</value>
+  </data>
+  <data name="AttributeMemberReadOnly" xml:space="preserve">
+    <value>LE3234: '{0}.{1}' is read-only and cannot be set by a named argument!</value>
+  </data>
+  <data name="AttributeMemberDuplicated" xml:space="preserve">
+    <value>LE3235: Named argument '{0}' is specified more than once!</value>
+  </data>
+  <data name="AttributeMemberTypeMismatch" xml:space="preserve">
+    <value>LE3236: Named argument '{0}' of type '{1}' cannot be set to a value of type '{2}'!</value>
+  </data>
 </root>

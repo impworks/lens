@@ -6,6 +6,7 @@
     "patterns": [
         { "include": "#comment" },
         { "include": "#declare" },
+        { "include": "#attribute" },
         { "include": "#string" },
         { "include": "#char" },
         { "include": "#regex" },
@@ -27,6 +28,15 @@
             "match": "^\\s*(reference)\\s+(?=[\"@$])",
             "captures": {
                 "1": { "name": "keyword.control.lens" }
+            }
+        },
+
+        "attribute": {
+            "comment": "an attribute stands at the start of its own line, which tells it from a verbatim string",
+            "match": "^\\s*(@)\\s*([A-Za-z_][A-Za-z0-9_.]*)",
+            "captures": {
+                "1": { "name": "punctuation.definition.annotation.lens" },
+                "2": { "name": "entity.name.type.lens" }
             }
         },
 

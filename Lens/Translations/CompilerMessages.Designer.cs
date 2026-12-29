@@ -2084,5 +2084,113 @@ namespace Lens.Translations {
                 return ResourceManager.GetString("ForeachRangeNotStartBased", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3225: Type &apos;{0}&apos; cannot be used as an attribute, because it is not a concrete host type derived from System.Attribute!.
+        /// </summary>
+        public static string AttributeTypeInvalid {
+            get {
+                return ResourceManager.GetString("AttributeTypeInvalid", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3226: An attribute argument must be a literal, an enumeration member, a constant field or a &apos;typeof&apos; of a host type!.
+        /// </summary>
+        public static string AttributeArgumentNotConstant {
+            get {
+                return ResourceManager.GetString("AttributeArgumentNotConstant", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3227: Attribute &apos;{0}&apos; has no constructor that accepts these arguments!.
+        /// </summary>
+        public static string AttributeConstructorNotFound {
+            get {
+                return ResourceManager.GetString("AttributeConstructorNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3228: Attribute &apos;{0}&apos; has several constructors that accept these arguments equally well!.
+        /// </summary>
+        public static string AttributeConstructorAmbiguous {
+            get {
+                return ResourceManager.GetString("AttributeConstructorAmbiguous", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3229: Attribute &apos;{0}&apos; cannot be applied to this declaration, its valid targets are: {1}!.
+        /// </summary>
+        public static string AttributeTargetMismatch {
+            get {
+                return ResourceManager.GetString("AttributeTargetMismatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3230: Attribute &apos;{0}&apos; cannot be applied more than once!.
+        /// </summary>
+        public static string AttributeDuplicated {
+            get {
+                return ResourceManager.GetString("AttributeDuplicated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3231: &apos;{0}&apos; is obsolete!.
+        /// </summary>
+        public static string ObsoleteEntity {
+            get {
+                return ResourceManager.GetString("ObsoleteEntity", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3232: &apos;{0}&apos; is obsolete: {1}.
+        /// </summary>
+        public static string ObsoleteEntityMessage {
+            get {
+                return ResourceManager.GetString("ObsoleteEntityMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3233: Attribute &apos;{0}&apos; does not have a public property or field called &apos;{1}&apos;!.
+        /// </summary>
+        public static string AttributeMemberNotFound {
+            get {
+                return ResourceManager.GetString("AttributeMemberNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3234: &apos;{0}.{1}&apos; is read-only and cannot be set by a named argument!.
+        /// </summary>
+        public static string AttributeMemberReadOnly {
+            get {
+                return ResourceManager.GetString("AttributeMemberReadOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3235: Named argument &apos;{0}&apos; is specified more than once!.
+        /// </summary>
+        public static string AttributeMemberDuplicated {
+            get {
+                return ResourceManager.GetString("AttributeMemberDuplicated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE3236: Named argument &apos;{0}&apos; of type &apos;{1}&apos; cannot be set to a value of type &apos;{2}&apos;!.
+        /// </summary>
+        public static string AttributeMemberTypeMismatch {
+            get {
+                return ResourceManager.GetString("AttributeMemberTypeMismatch", resourceCulture);
+            }
+        }
     }
 }

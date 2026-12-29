@@ -96,6 +96,8 @@ namespace Lens.SyntaxTree.Expressions
 
             CheckMemberInSafeMode(ctx, binding.Method);
 
+            ctx.CheckObsolete(this, binding.Method);
+
             CheckGenericArgumentsRefness(binding.Method);
 
             CheckReceiverRefness(ctx, binding);
