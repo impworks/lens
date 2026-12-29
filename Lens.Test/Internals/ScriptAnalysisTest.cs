@@ -1108,6 +1108,85 @@ fun shift:Point (p:Point) -> new Point (p.X + 1)"))
             }
         }
 
+        private static ScriptAnalysis AnalyzeMarked(string source)
+        {
+            var analyzer = new ScriptAnalyzer();
+            analyzer.AddReference(typeof(MarkAttribute).Assembly);
+            return analyzer.Analyze(source);
+        }
+
+        [TestCase("use Lens.Test.Internals\n@Mark \"a\"\nfun f:int -> 1", 3)]
+        [TestCase("use Lens.Test.Internals\n@MarkAttribute\nfun f:int -> 1", 3)]
+        [TestCase("use Lens.Test.Internals\n@Mark \"a\" \"b\" \"c\"\nfun f:int -> 1", 3)]
+        [TestCase("use Lens.Test.Internals\n@Mark", 3)]
+        [TestCase("use Lens.Test.Internals\n@Mark (\nfun f:int -> 1", 3)]
+        [TestCase("fun f:int -> 1\n@Lens.Test.Internals.Mark\nfun g:int -> 1", 3)]
+        [TestCase("fun f:int -> 1\n@Lens.Test.Internals.Mark\nfun g:int -> 1", 22)]
+        public void EveryConstructorOfAnAttributeIsDescribed(string source, int offset)
+        {
+            using (var analysis = AnalyzeMarked(source))
+            {
+                var lines = analysis.DescribeAt(At(2, offset)).Split('\n').Where(x => x[0] == '@').Select(x => x.Substring(x.IndexOf('('))).ToArray();
+
+                CollectionAssert.IsSubsetOf(
+                    new[]
+                    {
+                        "()",
+                        "(name:string)",
+                        "(name:string value:long [kind:MarkKind])",
+                        "(flag:bool values:int...)"
+                    },
+                    lines
+                );
+            }
+        }
+
+        [Test]
+        public void NamedArgumentsOfAnAttributeAreDescribed()
+        {
+            using (var analysis = AnalyzeMarked("use Lens.Test.Internals\n@Mark Order=1\nfun f:int -> 1"))
+            {
+                var last = analysis.DescribeAt(At(2, 3)).Split('\n').Last();
+
+                StringAssert.Contains("Comment:string Flag:bool Kind:MarkKind", last);
+                StringAssert.Contains("Order:long", last);
+
+                // neither of these can be set
+                StringAssert.DoesNotContain("ReadOnly", last);
+                StringAssert.DoesNotContain("Unstorable", last);
+
+                Assert.AreEqual("MarkAttribute.Order : long", analysis.DescribeAt(At(2, 8)));
+            }
+        }
+
+        [Test]
+        public void AttributeOfARecordFieldIsDescribed()
+        {
+            using (var analysis = Analyze("record Rec\n    @Obsolete\n    X : int"))
+                StringAssert.Contains("@Obsolete (message:string error:bool)", analysis.DescribeAt(At(2, 8)));
+        }
+
+        [Test]
+        public void AttributeIsNotTakenForARecordOfTheSameName()
+        {
+            using (var analysis = Analyze("record Obsolete\n    X : int\n\n@Obsolete\nfun f:int -> 1\nnew Obsolete 1"))
+            {
+                StringAssert.StartsWith("@Obsolete ()", analysis.DescribeAt(At(4, 3)));
+                Assert.IsFalse(analysis.FindSymbol(At(4, 3)).CanRename);
+                Assert.AreEqual(2, analysis.FindSymbol(At(1, 8)).References.Count);
+            }
+        }
+
+        [Test]
+        public void UnknownAttributeIsNotDescribed()
+        {
+            using (var analysis = Analyze("@Unknown Foo=1\nfun f:int -> 1"))
+            {
+                Assert.IsNull(analysis.DescribeAt(At(1, 3)));
+                Assert.IsNull(analysis.DescribeAt(At(1, 10)));
+            }
+        }
+
         [Test]
         public void ConstructorsAreDescribedWhileTheStatementStillDoesNotParse()
         {

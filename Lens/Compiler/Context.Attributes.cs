@@ -143,11 +143,7 @@ namespace Lens.Compiler
             var property = member as PropertyInfo;
             var field = member as FieldInfo;
 
-            var isWritable = property != null
-                ? property.GetSetMethod() != null
-                : !field.IsInitOnly && !field.IsLiteral;
-
-            if (!isWritable)
+            if (!IsWritable(member))
                 Error(node.NameLocation, CompilerMessages.AttributeMemberReadOnly, type, node.Name);
 
             var wrapper = new FieldWrapper
@@ -190,7 +186,7 @@ namespace Lens.Compiler
         /// <summary>
         /// Finds a public instance property or field, the most derived one if the name is reused.
         /// </summary>
-        private static MemberInfo FindAttributeMember(Type type, string name)
+        internal static MemberInfo FindAttributeMember(Type type, string name)
         {
             const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
@@ -207,9 +203,43 @@ namespace Lens.Compiler
         }
 
         /// <summary>
+        /// Every property and field of an attribute that a named argument is able to set.
+        /// </summary>
+        internal static IEnumerable<KeyValuePair<string, Type>> AttributeMembersOf(Type type)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance;
+
+            var names = type.GetProperties(flags).Select(x => x.Name)
+                            .Concat(type.GetFields(flags).Select(x => x.Name))
+                            .Distinct()
+                            .OrderBy(x => x, StringComparer.Ordinal);
+
+            foreach (var name in names)
+            {
+                var member = FindAttributeMember(type, name);
+                if (member == null || !IsWritable(member))
+                    continue;
+
+                var memberType = (member as PropertyInfo)?.PropertyType ?? ((FieldInfo) member).FieldType;
+                if (IsAttributeValueType(memberType))
+                    yield return new KeyValuePair<string, Type>(name, memberType);
+            }
+        }
+
+        /// <summary>
+        /// Whether a property or a field may be assigned from outside.
+        /// </summary>
+        private static bool IsWritable(MemberInfo member)
+        {
+            return member is FieldInfo field
+                ? !field.IsInitOnly && !field.IsLiteral
+                : ((PropertyInfo) member).GetSetMethod() != null;
+        }
+
+        /// <summary>
         /// Whether metadata is able to store a value of this type.
         /// </summary>
-        private static bool IsAttributeValueType(Type type)
+        internal static bool IsAttributeValueType(Type type)
         {
             if (type.IsArray)
                 return type.GetArrayRank() == 1 && !type.GetElementType().IsArray && IsAttributeValueType(type.GetElementType());
@@ -231,9 +261,37 @@ namespace Lens.Compiler
         }
 
         /// <summary>
-        /// Finds the attribute type a name stands for. The 'Attribute' suffix may be left out.
+        /// Finds the attribute type a name stands for, and reports it if there is none.
         /// </summary>
         private TypeEntry ResolveAttributeType(TypeSignature name)
+        {
+            var type = FindAttributeType(name, out var unsuitable, out var failure);
+
+            if (ReferenceEquals(type, null))
+            {
+                if (!ReferenceEquals(unsuitable, null))
+                    Error(name, CompilerMessages.AttributeTypeInvalid, unsuitable);
+
+                throw failure;
+            }
+
+            // recorded only now: a record that happens to share the name of the attribute is
+            // not what the attribute refers to, and renaming it must leave the attribute alone
+            if (TrackTypeReferences)
+                RecordTypeReference(name, type);
+
+            CheckObsolete(name, type);
+            return type;
+        }
+
+        /// <summary>
+        /// Looks for the attribute type a name stands for, leaving no trace of having looked. The
+        /// 'Attribute' suffix may be left out.
+        /// </summary>
+        /// <param name="name">The name as it is written.</param>
+        /// <param name="unsuitable">A type of that name which is not an attribute, if there is one.</param>
+        /// <param name="failure">Why the name could not be resolved, if it could not.</param>
+        internal TypeEntry FindAttributeType(TypeSignature name, out TypeEntry unsuitable, out LensCompilerException failure)
         {
             var fullName = new TypeSignature(name.Name + "Attribute")
             {
@@ -241,41 +299,26 @@ namespace Lens.Compiler
                 EndLocation = name.EndLocation
             };
 
-            LensCompilerException failure = null;
-            TypeEntry unsuitable = null;
+            failure = null;
+            unsuitable = null;
 
             foreach (var curr in new[] {name, fullName})
             {
-                TypeEntry type;
                 try
                 {
-                    type = ResolveTypeCore(curr, false);
+                    var type = ResolveTypeCore(curr, false);
+                    if (!type.IsDeclared && !type.IsAbstract && typeof(Attribute).IsAssignableFrom(type.Materialize()))
+                        return type;
+
+                    unsuitable = unsuitable ?? type;
                 }
                 catch (LensCompilerException ex)
                 {
                     failure = failure ?? ex;
-                    continue;
                 }
-
-                if (type.IsDeclared || type.IsAbstract || !typeof(Attribute).IsAssignableFrom(type.Materialize()))
-                {
-                    unsuitable = unsuitable ?? type;
-                    continue;
-                }
-
-                // recorded only now: a record that happens to share the name of the attribute is
-                // not what the attribute refers to, and renaming it must leave the attribute alone
-                if (TrackTypeReferences)
-                    RecordTypeReference(name, type);
-
-                CheckObsolete(name, type);
-                return type;
             }
 
-            if (!ReferenceEquals(unsuitable, null))
-                Error(name, CompilerMessages.AttributeTypeInvalid, unsuitable);
-
-            throw failure;
+            return null;
         }
 
         /// <summary>

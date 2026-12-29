@@ -208,7 +208,7 @@ namespace Lens.Test.Features
 
                 // renaming the function leaves the property of the attribute alone
                 Assert.AreEqual(2, analysis.FindSymbol(new LexemLocation {Line = 6, Offset = 5}).References.Count);
-                Assert.IsNull(analysis.FindSymbol(new LexemLocation {Line = 5, Offset = 7}));
+                Assert.IsNull(analysis.FindSymbol(new LexemLocation {Line = 5, Offset = 7}), "The attribute is not in scope!");
             }
         }
 
