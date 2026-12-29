@@ -48,6 +48,21 @@ namespace Lens.Test.Internals
     {
     }
 
+    [AttributeUsage(AttributeTargets.Method)]
+    public class MethodOnlyAttribute : Attribute
+    {
+    }
+
+    [AttributeUsage(AttributeTargets.Field)]
+    public class FieldOnlyAttribute : Attribute
+    {
+    }
+
+    [AttributeUsage(AttributeTargets.Assembly)]
+    public class AssemblyOnlyAttribute : Attribute
+    {
+    }
+
     public abstract class AbstractMarkAttribute : Attribute
     {
     }

@@ -1141,6 +1141,68 @@ fun shift:Point (p:Point) -> new Point (p.X + 1)"))
             }
         }
 
+        // '$' marks the caret; the expected names are those of the attributes limited to one target
+        [TestCase("@$\nfun f:int -> 1", "MethodOnly")]
+        [TestCase("@$\npure fun f:int -> 1", "MethodOnly")]
+        [TestCase("@Me$\nfun f:int -> 1", "MethodOnly")]
+        [TestCase("@$\n\n// comment\n@Mark\nfun f:int -> 1", "MethodOnly")]
+        [TestCase("@Mark\n@$\nfun f:int -> 1", "MethodOnly")]
+        [TestCase("@$\nrecord Rec\n    X : int", "ClassOnly")]
+        [TestCase("@$\ntype Foo\n    Bar", "ClassOnly")]
+        [TestCase("record Rec\n    @$\n    X : int", "FieldOnly")]
+        [TestCase("record Rec // comment\n    Y : int\n    @$", "FieldOnly")]
+        [TestCase("record Rec\n    @$\n\nfun f:int -> 1", "FieldOnly")]
+        [TestCase("type Foo\n    Bar\n    @$\n    Baz of int", "ClassOnly")]
+        [TestCase("@$", "ClassOnly FieldOnly MethodOnly")]
+        [TestCase("@$\nlet x = 1", "ClassOnly FieldOnly MethodOnly")]
+        [TestCase("let x = 1\n@$", "ClassOnly FieldOnly MethodOnly")]
+        public void AttributesAreOfferedByWhatTheyAreAppliedTo(string script, string expected)
+        {
+            foreach (var newline in new[] {"\n", "\r\n"})
+            {
+                var names = CompleteAt("use Lens.Test.Internals\n" + script, newline);
+
+                Assert.AreEqual(expected, string.Join(" ", names.Where(x => x.EndsWith("Only")).OrderBy(x => x)));
+                CollectionAssert.Contains(names, "Mark");
+                CollectionAssert.Contains(names, "System");
+
+                // cannot be created, is not an attribute, is not something that can be written here
+                CollectionAssert.DoesNotContain(names, "AbstractMark");
+                CollectionAssert.DoesNotContain(names, "ObsoleteMembers");
+                CollectionAssert.DoesNotContain(names, "fun");
+            }
+        }
+
+        [Test]
+        public void AttributesAreOfferedUnderANamespace()
+        {
+            var names = CompleteAt("@Lens.Test.Internals.$\nfun f:int -> 1", "\n");
+            CollectionAssert.Contains(names, "MethodOnly");
+            CollectionAssert.DoesNotContain(names, "ClassOnly");
+            CollectionAssert.DoesNotContain(names, "Obsolete");
+
+            CollectionAssert.Contains(CompleteAt("@Lens.Test.$\nfun f:int -> 1", "\n"), "Internals");
+
+            // the namespace has not been imported
+            CollectionAssert.DoesNotContain(CompleteAt("@$\nfun f:int -> 1", "\n"), "MethodOnly");
+        }
+
+        [Test]
+        public void AttributesAreNotOfferedForTheirArguments()
+        {
+            CollectionAssert.DoesNotContain(CompleteAt("use Lens.Test.Internals\n@Mark $\nfun f:int -> 1", "\n"), "MethodOnly");
+        }
+
+        private static string[] CompleteAt(string script, string newline)
+        {
+            var before = script.Substring(0, script.IndexOf('$'));
+            var line = before.Count(x => x == '\n') + 1;
+            var offset = before.Length - before.LastIndexOf('\n');
+
+            using (var analysis = AnalyzeMarked(script.Replace("$", "").Replace("\n", newline)))
+                return analysis.Complete(At(line, offset)).Select(x => x.Label).ToArray();
+        }
+
         [Test]
         public void NamedArgumentsOfAnAttributeAreDescribed()
         {

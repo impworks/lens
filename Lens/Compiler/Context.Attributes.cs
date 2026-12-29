@@ -83,11 +83,11 @@ namespace Lens.Compiler
             if (!IsTypeAllowed(type))
                 Error(node.Name, CompilerMessages.SafeModeIllegalType, type.FullName);
 
-            var usage = type.Materialize().GetCustomAttribute<AttributeUsageAttribute>(true);
-            if (usage != null && (usage.ValidOn & target) == 0)
+            var usage = UsageOf(type.Materialize());
+            if ((usage.ValidOn & target) == 0)
                 Error(node.Name, CompilerMessages.AttributeTargetMismatch, type, usage.ValidOn);
 
-            if ((usage == null || !usage.AllowMultiple) && previous.Any(x => x.Type == type))
+            if (!usage.AllowMultiple && previous.Any(x => x.Type == type))
                 Error(node.Name, CompilerMessages.AttributeDuplicated, type);
 
             // '@Foo ()' is as good a way of passing nothing as '@Foo' is
@@ -129,6 +129,34 @@ namespace Lens.Compiler
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Whether a script could write an attribute above any of the given targets: it is allowed
+        /// there, and at least one of its constructors takes nothing but constants.
+        /// </summary>
+        internal static bool IsAttributeApplicable(Type type, AttributeTargets targets)
+        {
+            return IsConcreteAttribute(type)
+                   && !type.ContainsGenericParameters
+                   && (UsageOf(type).ValidOn & targets) != 0
+                   && type.GetConstructors().Any(x => x.GetParameters().All(p => IsAttributeValueType(p.ParameterType)));
+        }
+
+        /// <summary>
+        /// Whether a type is an attribute that can be created.
+        /// </summary>
+        private static bool IsConcreteAttribute(Type type)
+        {
+            return !type.IsAbstract && typeof(Attribute).IsAssignableFrom(type);
+        }
+
+        /// <summary>
+        /// Where and how many times an attribute may be written.
+        /// </summary>
+        private static AttributeUsageAttribute UsageOf(Type type)
+        {
+            return type.GetCustomAttribute<AttributeUsageAttribute>(true) ?? new AttributeUsageAttribute(AttributeTargets.All);
         }
 
         /// <summary>
@@ -307,7 +335,7 @@ namespace Lens.Compiler
                 try
                 {
                     var type = ResolveTypeCore(curr, false);
-                    if (!type.IsDeclared && !type.IsAbstract && typeof(Attribute).IsAssignableFrom(type.Materialize()))
+                    if (!type.IsDeclared && IsConcreteAttribute(type.Materialize()))
                         return type;
 
                     unsuitable = unsuitable ?? type;

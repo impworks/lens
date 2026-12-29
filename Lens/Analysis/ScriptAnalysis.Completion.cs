@@ -32,6 +32,12 @@ namespace Lens.Analysis
             if (IsCompletingDeclarationKeyword(position))
                 return CompleteDeclarationKeywords();
 
+            // an '@' at the start of a line is followed by an attribute, and which ones make sense
+            // there depends on the declaration below it
+            var attributePrefix = FindAttributePrefix(position, out var targets);
+            if (attributePrefix != null)
+                return CompleteAttributes(attributePrefix, targets);
+
             // a 'use' directive names a namespace rather than an expression, and its dots separate
             // namespace segments rather than reaching a member of anything
             var namespacePrefix = FindNamespacePrefix(position);
@@ -133,6 +139,73 @@ namespace Lens.Analysis
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// The attributes that may be written above any of the given targets, without the suffix
+        /// that a script may leave out as well.
+        /// </summary>
+        private IReadOnlyList<CompletionEntry> CompleteAttributes(string prefix, AttributeTargets targets)
+        {
+            var result = new List<CompletionEntry>();
+            var seen = new HashSet<string>();
+
+            // a host may have registered an attribute under a name of its own
+            if (prefix.Length == 0)
+            {
+                foreach (var curr in _context.DefinedTypes)
+                {
+                    if (!curr.Value.IsImported)
+                        continue;
+
+                    var type = curr.Value.TypeInfo.Materialize();
+                    if (IsAttributeOffered(type, targets) && seen.Add(curr.Key))
+                        result.Add(new CompletionEntry(curr.Key, SymbolKind.HostType, type.FullName));
+                }
+            }
+
+            foreach (var curr in prefix.Length == 0 ? _context.TypesInScope() : _context.TypesInNamespace(prefix))
+            {
+                if (curr.IsNested || !IsAttributeOffered(curr, targets))
+                    continue;
+
+                var name = curr.Name.Length > AttributeSuffix.Length && curr.Name.EndsWith(AttributeSuffix, StringComparison.Ordinal)
+                    ? curr.Name.Substring(0, curr.Name.Length - AttributeSuffix.Length)
+                    : curr.Name;
+
+                if (seen.Add(name))
+                    result.Add(new CompletionEntry(name, SymbolKind.HostType, curr.FullName));
+            }
+
+            foreach (var curr in _context.NamespacesUnder(prefix))
+            {
+                if (seen.Add(curr))
+                    result.Add(new CompletionEntry(curr, SymbolKind.Namespace, prefix.Length == 0 ? curr : prefix + "." + curr));
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// The part of an attribute's name that a script does not have to write.
+        /// </summary>
+        private const string AttributeSuffix = "Attribute";
+
+        /// <summary>
+        /// Whether an attribute is worth offering: it compiles above one of the targets.
+        /// </summary>
+        private static bool IsAttributeOffered(Type type, AttributeTargets targets)
+        {
+            try
+            {
+                return Context.IsAttributeApplicable(type, targets) && ObsoleteInfo.Of(type)?.IsError != true;
+            }
+            catch (Exception)
+            {
+                // a type that refers to an assembly which is not there cannot be examined, and
+                // could not be used either
+                return false;
+            }
         }
 
         /// <summary>
@@ -367,16 +440,16 @@ namespace Lens.Analysis
 
             var match = StatementStart.Match(Source.Substring(lineStart, caret - lineStart));
 
-            return match.Success && OpensDeclarationBlock(lineStart, match.Groups["indent"].Value.Length);
+            return match.Success && EnclosingLine(lineStart, match.Groups["indent"].Value.Length) == "declare";
         }
 
         /// <summary>
-        /// Whether the line enclosing an indented line is a 'declare'.
+        /// The line enclosing an indented line, without its comment, or "" if there is none.
         ///
         /// The enclosing line is the nearest one above that is written further left: the lines in
         /// between are entries of the same block, and a blank line belongs to no block at all.
         /// </summary>
-        private bool OpensDeclarationBlock(int lineStart, int indent)
+        private string EnclosingLine(int lineStart, int indent)
         {
             var end = lineStart;
 
@@ -400,10 +473,10 @@ namespace Lens.Analysis
                 if (line.Length - line.TrimStart(' ', '\t').Length >= indent)
                     continue;
 
-                return line.Trim() == "declare";
+                return line.Trim();
             }
 
-            return false;
+            return "";
         }
 
         /// <summary>
@@ -413,6 +486,94 @@ namespace Lens.Analysis
         {
             var index = line.IndexOf("//", StringComparison.Ordinal);
             return index < 0 ? line : line.Substring(0, index);
+        }
+
+        /// <summary>
+        /// An attribute whose name is still being typed, with the namespace that has been spelled
+        /// out split from the rest.
+        /// </summary>
+        private static readonly Regex AttributeName = new Regex(
+            @"^(?<indent>[ \t]*)@[ \t]*(?<prefix>[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*\.)?[A-Za-z0-9_]*$",
+            RegexOptions.Compiled
+        );
+
+        /// <summary>
+        /// The namespace the name of an attribute is being written under, "" when the name is
+        /// unqualified, or null when the caret is not naming an attribute at all.
+        ///
+        /// Read off the text like the rest: an attribute that is still being typed does not parse.
+        /// </summary>
+        private string FindAttributePrefix(LexemLocation position, out AttributeTargets targets)
+        {
+            targets = default(AttributeTargets);
+
+            var caret = IndexOf(position);
+            if (caret < 0)
+                return null;
+
+            var start = caret;
+            while (start > 0 && Source[start - 1] != '\n')
+                start--;
+
+            var match = AttributeName.Match(Source.Substring(start, caret - start));
+            if (!match.Success)
+                return null;
+
+            targets = AttributeTargetsAt(start, caret, match.Groups["indent"].Value.Length);
+
+            var prefix = match.Groups["prefix"].Value;
+            return prefix.Length == 0 ? "" : prefix.Substring(0, prefix.Length - 1);
+        }
+
+        /// <summary>
+        /// What an attribute on a line is going to be applied to. Everything it could possibly be,
+        /// when there is nothing there yet to say.
+        /// </summary>
+        private AttributeTargets AttributeTargetsAt(int lineStart, int caret, int indent)
+        {
+            // the block says enough by itself, even before the entry below the attribute is typed:
+            // a record has nothing but fields, and a type has nothing but labels, which are classes
+            if (indent > 0)
+            {
+                switch (FirstWordOf(EnclosingLine(lineStart, indent)))
+                {
+                    case "record":
+                        return AttributeTargets.Field;
+
+                    case "type":
+                        return AttributeTargets.Class;
+                }
+            }
+
+            foreach (var line in Source.Substring(caret).Split('\n').Skip(1).Select(x => WithoutComment(x).Trim()))
+            {
+                // several attributes may stand above one declaration, with blank lines in between
+                if (line.Length == 0 || line[0] == '@')
+                    continue;
+
+                switch (FirstWordOf(line))
+                {
+                    case "record":
+                    case "type":
+                        return AttributeTargets.Class;
+
+                    case "fun":
+                    case "pure":
+                        return AttributeTargets.Method;
+                }
+
+                break;
+            }
+
+            return AttributeTargets.Class | AttributeTargets.Method | AttributeTargets.Field;
+        }
+
+        /// <summary>
+        /// The word a line begins with.
+        /// </summary>
+        private static string FirstWordOf(string line)
+        {
+            return new string(line.TakeWhile(IsNameChar).ToArray());
         }
 
         /// <summary>

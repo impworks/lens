@@ -73,7 +73,7 @@ namespace Lens.LanguageServer.Handlers
             return new CompletionRegistrationOptions
             {
                 DocumentSelector = LensLanguage.Selector,
-                TriggerCharacters = new Container<string>(".", ":"),
+                TriggerCharacters = new Container<string>(".", ":", "@"),
                 ResolveProvider = false
             };
         }

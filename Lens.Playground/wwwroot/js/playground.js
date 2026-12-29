@@ -202,7 +202,7 @@ window.lensPlayground = (function () {
         monaco.languages.setLanguageConfiguration("lens", languageConfiguration());
 
         monaco.languages.registerCompletionItemProvider("lens", {
-            triggerCharacters: [".", ":"],
+            triggerCharacters: [".", ":", "@"],
             provideCompletionItems: async function (model, position) {
                 if (!available()) {
                     return {suggestions: []};
