@@ -346,6 +346,48 @@ namespace Lens.Test.Internals
         }
 
         [Test]
+        [TestCase("let a = 1\nwith a ", 2, 8)]
+        [TestCase("let a = 1\nwith a g", 2, 9)]
+        [TestCase("let a = 1\nlet n = with a ", 2, 16)]
+        [TestCase("let a = 1\nwith a.ToString () ", 2, 20)]
+        [TestCase("with type Math ", 1, 16)]
+        [TestCase("with type System.Math g", 1, 24)]
+        [TestCase("with \"do get\" ", 1, 15)]
+        [TestCase("with 1 do\n    with 2 ", 2, 12)]
+        [TestCase("with 1 do with 2 ", 1, 18)]
+        public void GetIsOfferedWhereTheArgumentMayEnd(string source, int line, int offset)
+        {
+            using (var analysis = Analyze(source))
+            {
+                var entries = analysis.Complete(At(line, offset));
+
+                Assert.AreEqual(SymbolKind.Keyword, entries.Single(x => x.Label == "get").Kind);
+                Assert.AreEqual(SymbolKind.Keyword, entries.Single(x => x.Label == "do").Kind);
+            }
+        }
+
+        [Test]
+        [TestCase("let a = 1\na ", 2, 3)]
+        [TestCase("let a = 1\nwith ", 2, 6)]
+        [TestCase("let a = 1\nwith a", 2, 7)]
+        [TestCase("let a = 1\nwith a do ", 2, 11)]
+        [TestCase("let a = 1\nwith a get ", 2, 12)]
+        [TestCase("let a = 1\nwith a do\n    ", 3, 5)]
+        [TestCase("let a = 1\nwhile a > 0 ", 2, 13)]
+        [TestCase("let a = 1\nmatch a with ", 2, 14)]
+        public void GetIsNotOfferedElsewhere(string source, int line, int offset)
+        {
+            CollectionAssert.DoesNotContain(NamesAt(source, line, offset), "get");
+        }
+
+        [Test]
+        public void AVariableCalledGetIsStillOfferedAsOne()
+        {
+            using (var analysis = Analyze("let get = 1\nlet a = 2\nwith a "))
+                Assert.AreEqual(SymbolKind.Local, analysis.Complete(At(3, 8)).Single(x => x.Label == "get").Kind);
+        }
+
+        [Test]
         public void ABrokenFileWithoutABlockOffersNoMembers()
         {
             var names = NamesAt("let sb = new System.Text.StringBuilder ()\nwith sb do\n    Append \"a\"\nvar = = =\n", 5, 1);

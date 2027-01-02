@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Lens.Compiler;
+using Lens.Lexer;
 using Lens.Resolver;
 using Lens.SyntaxTree;
 using Lens.SyntaxTree.ControlFlow;
@@ -326,6 +327,11 @@ namespace Lens.Analysis
                 result.Add(new CompletionEntry(curr.Key, SymbolKind.HostType, curr.Value.TypeInfo?.FullName ?? curr.Key));
             }
 
+            // 'get' is a keyword in one place only - where it ends the argument of a 'with' - and
+            // is offered there, beside the 'do' that may end it as well
+            if (IsEndingWithArgument(position) && seen.Add(WithGetKeyword))
+                result.Add(new CompletionEntry(WithGetKeyword, SymbolKind.Keyword, "keyword"));
+
             foreach (var curr in Keywords)
             {
                 if (seen.Add(curr))
@@ -333,6 +339,62 @@ namespace Lens.Analysis
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// The word that makes a 'with' expression return the value of its block.
+        /// </summary>
+        private const string WithGetKeyword = "get";
+
+        /// <summary>
+        /// Whether the caret is where the argument of a 'with' may end: the header is written on
+        /// this line, something of its argument precedes the word being typed, and neither 'do'
+        /// nor 'get' has been written yet.
+        /// </summary>
+        private bool IsEndingWithArgument(LexemLocation position)
+        {
+            var hasArgument = false;
+            var found = false;
+
+            foreach (var curr in _lexer.Lexems)
+            {
+                if (curr.StartLocation.Line != position.Line)
+                    continue;
+
+                // the word the caret is in, or against the end of, is the one being typed
+                if (curr.EndLocation.Offset >= position.Offset)
+                    break;
+
+                switch (curr.Type)
+                {
+                    case LexemType.With:
+                        found = true;
+                        hasArgument = false;
+                        break;
+
+                    case LexemType.Match:
+                        // 'match x with' ends a line with the same word and opens no block
+                        return false;
+
+                    case LexemType.Do:
+                        found = false;
+                        break;
+
+                    case LexemType.Type:
+                        // 'with type' has not named its argument yet
+                        break;
+
+                    case LexemType.Identifier when curr.Value == WithGetKeyword && hasArgument:
+                        found = false;
+                        break;
+
+                    default:
+                        hasArgument = true;
+                        break;
+                }
+            }
+
+            return found && hasArgument;
         }
 
         /// <summary>
@@ -445,7 +507,7 @@ namespace Lens.Analysis
                 return null;
 
             var mentioned = _lexer.Lexems.Any(
-                x => x.Type == Lexer.LexemType.With
+                x => x.Type == LexemType.With
                      && (x.StartLocation.Line < position.Line || (x.StartLocation.Line == position.Line && x.StartLocation.Offset < position.Offset))
             );
 
