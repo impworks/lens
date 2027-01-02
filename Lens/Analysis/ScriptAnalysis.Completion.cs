@@ -45,6 +45,12 @@ namespace Lens.Analysis
             if (namespacePrefix != null)
                 return CompleteNamespaces(namespacePrefix);
 
+            // 'with type' is followed by a type as well, and any type will do: a static class or
+            // an enum is what such a block is most often opened on
+            var withTypePrefix = FindWithTypePrefix(position);
+            if (withTypePrefix != null)
+                return CompleteTypes(withTypePrefix, false);
+
             var receiver = FindReceiver(position);
             if (receiver != null)
                 return CompleteMembers(receiver.Type, receiver.IsStatic);
@@ -87,7 +93,10 @@ namespace Lens.Analysis
         /// Nothing but a type may: the names in scope are all wrong there, and there are enough of
         /// them to bury the one word that would have compiled.
         /// </summary>
-        private IReadOnlyList<CompletionEntry> CompleteTypes(string prefix)
+        /// <param name="constructibleOnly">
+        /// True after a 'new', which can only be followed by something that has a constructor.
+        /// </param>
+        private IReadOnlyList<CompletionEntry> CompleteTypes(string prefix, bool constructibleOnly = true)
         {
             var result = new List<CompletionEntry>();
             var seen = new HashSet<string>();
@@ -121,7 +130,7 @@ namespace Lens.Analysis
 
             foreach (var curr in prefix.Length == 0 ? _context.TypesInScope() : _context.TypesInNamespace(prefix))
             {
-                if (!IsConstructible(curr))
+                if (constructibleOnly ? !IsConstructible(curr) : !IsNameable(curr))
                     continue;
 
                 var name = TypeNames.ShortNameOf(curr);
@@ -275,6 +284,14 @@ namespace Lens.Analysis
                    && !type.IsEnum
                    && !type.IsSpecialName
                    && type.Name.IndexOf('<') < 0;
+        }
+
+        /// <summary>
+        /// Whether a type is one a script could name: not something a compiler generated.
+        /// </summary>
+        private static bool IsNameable(Type type)
+        {
+            return !type.IsSpecialName && type.Name.IndexOf('<') < 0;
         }
 
         /// <summary>
@@ -845,6 +862,39 @@ namespace Lens.Analysis
         }
 
         /// <summary>
+        /// A 'with type' and the type name being written after it, split the way a 'new' is.
+        /// </summary>
+        private static readonly Regex WithTypeExpression = new Regex(
+            @"(^|[^A-Za-z0-9_])with\s+type\s+(?<prefix>[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*\.)?[A-Za-z0-9_]*$",
+            RegexOptions.Compiled
+        );
+
+        /// <summary>
+        /// The namespace the type of a 'with type' block is being written under, "" when the name
+        /// is unqualified, or null when the caret is not naming such a type at all.
+        ///
+        /// Read off the text, as it is after a 'new': a header that stops at its type does not
+        /// parse, and the dots in it separate namespaces rather than reaching members.
+        /// </summary>
+        private string FindWithTypePrefix(LexemLocation position)
+        {
+            var caret = IndexOf(position);
+            if (caret < 0)
+                return null;
+
+            var start = caret;
+            while (start > 0 && Source[start - 1] != '\n')
+                start--;
+
+            var match = WithTypeExpression.Match(Source.Substring(start, caret - start));
+            if (!match.Success)
+                return null;
+
+            var prefix = match.Groups["prefix"].Value;
+            return prefix.Length == 0 ? "" : prefix.Substring(0, prefix.Length - 1);
+        }
+
+        /// <summary>
         /// What the caret is completing a member of, or null when it is not completing one at all.
         /// </summary>
         private Receiver FindReceiver(LexemLocation position)
@@ -939,7 +989,12 @@ namespace Lens.Analysis
             // expression the caret sits inside of needs: 'new [ x. ]' loses its closing bracket -
             // and with it the whole statement - if the rest of the line goes as well. The wider
             // blanking is still tried afterwards, for a tail that does not survive on its own.
-            var type = TypeOfVariant(BlankAccessor(receiverEnd, caret), end, preferWidest)
+            // The argument of a 'with' that has not got as far as its 'do' yet is not an expression
+            // either way - the header alone does not parse - so it is given a block. That reading
+            // goes first: without it the header is dropped, and a block around it would answer for
+            // the position instead.
+            var type = TypeOfVariant(CloseWithHeader(receiverEnd, caret), end, preferWidest)
+                       ?? TypeOfVariant(BlankAccessor(receiverEnd, caret), end, preferWidest)
                        ?? TypeOfVariant(BlankLineTail(receiverEnd), end, preferWidest);
 
             return ReferenceEquals(type, null)
@@ -1039,6 +1094,39 @@ namespace Lens.Analysis
 
             return Source.Substring(0, from) + new string(' ', end - from) + Source.Substring(end);
         }
+
+        /// <summary>
+        /// Replaces the accessor being completed with the block an unfinished 'with' header is
+        /// missing. Returns null when no 'with' is written on the line before that point, or when
+        /// something follows the accessor - a header that goes on is not one to finish.
+        /// Every position up to the point stays where it was.
+        /// </summary>
+        private string CloseWithHeader(int from, int caret)
+        {
+            var start = from;
+            while (start > 0 && Source[start - 1] != '\n')
+                start--;
+
+            if (!WithHeader.IsMatch(Source.Substring(start, from - start)))
+                return null;
+
+            var end = caret;
+            while (end < Source.Length && IsNameChar(Source[end]))
+                end++;
+
+            for (var idx = end; idx < Source.Length && Source[idx] != '\r' && Source[idx] != '\n'; idx++)
+            {
+                if (!char.IsWhiteSpace(Source[idx]))
+                    return null;
+            }
+
+            return Source.Substring(0, from) + " do ()" + Source.Substring(end);
+        }
+
+        /// <summary>
+        /// A 'with' somewhere on a line.
+        /// </summary>
+        private static readonly Regex WithHeader = new Regex(@"(^|[^A-Za-z0-9_])with\s", RegexOptions.Compiled);
 
         /// <summary>
         /// The bound type of an expression that ends at a position.

@@ -62,8 +62,12 @@ namespace Lens.SyntaxTree.Declarations
 
             var newBody = Expr.Block(Expr.Set(tmpVar, Expression));
 
+            // the name may be assigned inside the block - what gets disposed is the resource the
+            // block was opened on, whatever the name refers to by the end of it. It used to be
+            // declared as a constant and was assignable only by accident, when the body happened
+            // to be bound before the declaration was
             if (!string.IsNullOrEmpty(VariableName))
-                newBody.Add(Expr.Let(VariableName, Expr.Get(tmpVar)));
+                newBody.Add(Expr.Var(VariableName, Expr.Get(tmpVar)));
 
             newBody.Add(Body);
 

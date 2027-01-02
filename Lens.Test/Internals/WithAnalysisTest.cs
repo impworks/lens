@@ -252,6 +252,100 @@ namespace Lens.Test.Internals
         }
 
         [Test]
+        public void MembersOfTheArgumentAreOfferedAfterADot()
+        {
+            var names = NamesAt("record Foo\n    X: int\n    Y: string\n\nlet a = new Foo 1 \"test\"\nwith a.", 6, 8);
+
+            CollectionAssert.AreEquivalent(new[] {"X", "Y"}, names.Where(x => x == "X" || x == "Y" || x == "a" || x == "Foo").ToArray());
+        }
+
+        [Test]
+        [TestCase("let s = \"abc\"\nwith s.", 2, 8)]
+        [TestCase("let s = \"abc\"\nwith s.Le", 2, 10)]
+        [TestCase("let s = \"abc\"\nlet n = with s.", 2, 16)]
+        [TestCase("let s = \"abc\"\nwith s.Trim ().", 2, 16)]
+        [TestCase("let s = \"abc\"\nwith s. do\n    ()", 2, 8)]
+        [TestCase("let s = \"abc\"\nwith s. get Length", 2, 8)]
+        [TestCase("let s = \"abc\"\nwith 1 do\n    with s.", 3, 12)]
+        [TestCase("let s = \"abc\"\nif true then\n    with s.", 3, 12)]
+        public void MembersOfAnUnfinishedArgumentAreOffered(string source, int line, int offset)
+        {
+            var names = NamesAt(source, line, offset);
+
+            CollectionAssert.Contains(names, "Length");
+            CollectionAssert.Contains(names, "Substring");
+            CollectionAssert.DoesNotContain(names, "s");
+        }
+
+        [Test]
+        public void MembersOfAnArgumentInsideABlockComeFromTheBlock()
+        {
+            // the argument of the inner block is a member of what the outer one was opened on
+            var names = NamesAt("let sb = new System.Text.StringBuilder ()\nwith sb do\n    with Length.", 3, 17);
+
+            CollectionAssert.Contains(names, "CompareTo");
+            CollectionAssert.DoesNotContain(names, "Append");
+        }
+
+        [Test]
+        public void TypesAndNamespacesAreOfferedAfterWithType()
+        {
+            var names = NamesAt("record Point\n    X : int\n\nlet local = 1\nwith type ", 5, 11);
+
+            CollectionAssert.Contains(names, "System");
+            CollectionAssert.Contains(names, "Math");
+            CollectionAssert.Contains(names, "Point");
+            CollectionAssert.Contains(names, "string");
+            CollectionAssert.DoesNotContain(names, "local");
+        }
+
+        [Test]
+        public void TypesAndNamespacesAreOfferedUnderANamespace()
+        {
+            using (var analysis = Analyze("with type System."))
+            {
+                var entries = analysis.Complete(At(1, 18));
+                var names = entries.Select(x => x.Label).ToArray();
+
+                CollectionAssert.Contains(names, "Text");
+                CollectionAssert.Contains(names, "Math");
+                CollectionAssert.Contains(names, "DayOfWeek");
+                CollectionAssert.Contains(names, "Console");
+                CollectionAssert.DoesNotContain(names, "print");
+
+                Assert.AreEqual(SymbolKind.Namespace, entries.First(x => x.Label == "Text").Kind);
+                Assert.AreEqual(SymbolKind.HostType, entries.First(x => x.Label == "Math").Kind);
+            }
+        }
+
+        [Test]
+        [TestCase("with type System.Text.", 1, 23, "StringBuilder")]
+        [TestCase("with type System.Text.Str", 1, 26, "StringBuilder")]
+        [TestCase("let x = with type System.", 1, 26, "Math")]
+        [TestCase("with type System. get PI", 1, 18, "Math")]
+        [TestCase("with 1 do\n    with type System.IO.", 2, 25, "Path")]
+        public void TypesAreOfferedWhereverAWithTypeIsWritten(string source, int line, int offset, string expected)
+        {
+            CollectionAssert.Contains(NamesAt(source, line, offset), expected);
+        }
+
+        [Test]
+        public void NewStillLeavesOutWhatCannotBeConstructed()
+        {
+            // a block is opened on exactly these, which is why its list is not the one 'new' gets
+            CollectionAssert.DoesNotContain(NamesAt("new System.", 1, 12), "Math");
+            CollectionAssert.DoesNotContain(NamesAt("new System.", 1, 12), "DayOfWeek");
+        }
+
+        [Test]
+        public void StaticMembersAreStillOfferedAfterTheColons()
+        {
+            var names = NamesAt("with type Math get Math::", 1, 26);
+
+            CollectionAssert.Contains(names, "Max");
+        }
+
+        [Test]
         public void ABrokenFileWithoutABlockOffersNoMembers()
         {
             var names = NamesAt("let sb = new System.Text.StringBuilder ()\nwith sb do\n    Append \"a\"\nvar = = =\n", 5, 1);

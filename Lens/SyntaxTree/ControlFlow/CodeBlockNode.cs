@@ -53,10 +53,11 @@ namespace Lens.SyntaxTree.ControlFlow
             ctx.EnterScope(ctx.ScopeOf(this));
 
             var result = TypeEntryCache.Of<UnitType>();
-            foreach (var curr in Statements)
+            for (var idx = 0; idx < Statements.Count; idx++)
             {
+                var curr = Statements[idx];
                 if (!(curr is IMetaNode))
-                    result = curr.Resolve(ctx);
+                    result = curr.Resolve(ctx, IsValueRead(idx, mustReturn));
             }
 
             ctx.ExitScope();
@@ -74,10 +75,31 @@ namespace Lens.SyntaxTree.ControlFlow
 
             // a statement is the unit of error recovery: a broken statement must not hide the
             // problems in the ones that follow it
-            foreach (var child in GetChildren().ToArray())
-                ctx.WithRecovery(() => TransformChild(ctx, child, mustReturn));
+            var children = GetChildren().ToArray();
+            for (var idx = 0; idx < children.Length; idx++)
+            {
+                var child = children[idx];
+                var childReturn = IsValueRead(idx, mustReturn);
+                ctx.WithRecovery(() => TransformChild(ctx, child, childReturn));
+            }
 
             ctx.ExitScope();
+        }
+
+        /// <summary>
+        /// Checks whether the value of a statement is read by whoever reads the value of the block.
+        ///
+        /// Only the last one is, and binding has to agree with emission about it: the type of a
+        /// loop or a condition depends on whether its value is wanted, and it is bound once. A
+        /// loop in the middle of a block that was bound as a value would be emitted as a statement
+        /// and then have a value popped that it never pushed.
+        /// </summary>
+        private bool IsValueRead(int idx, bool mustReturn)
+        {
+            if (!mustReturn)
+                return false;
+
+            return ScopeKind == ScopeKind.MatchRoot || idx == Statements.FindLastIndex(x => !(x is IMetaNode));
         }
 
         internal override IEnumerable<NodeChild> GetChildren()
@@ -171,11 +193,9 @@ namespace Lens.SyntaxTree.ControlFlow
         {
             var gen = ctx.CurrentMethod.Generator;
 
-            var lastExpressionIdx = Statements.FindLastIndex(x => !(x is IMetaNode));
-
             for (var idx = 0; idx < Statements.Count; idx++)
             {
-                var subReturn = mustReturn && (idx == lastExpressionIdx || ScopeKind == ScopeKind.MatchRoot);
+                var subReturn = IsValueRead(idx, mustReturn);
 
                 // the statement that gets compiled is the one binding expanded this one into
                 var curr = ctx.Expanded(Statements[idx]);
