@@ -21,7 +21,7 @@ Versioning
 `Directory.Build.props` holds the release series and nothing else:
 
 ```xml
-<VersionSeries>5.0</VersionSeries>
+<VersionSeries>5.1</VersionSeries>
 ```
 
 The number after it is not written down anywhere. The workflow looks at the
@@ -33,10 +33,10 @@ build.
 To restart the numbering, bump the series by hand:
 
 ```xml
-<VersionSeries>5.1</VersionSeries>
+<VersionSeries>5.2</VersionSeries>
 ```
 
-The next release then finds no `5.1.*` tag and produces `5.1.0`.
+The next release then finds no `5.2.*` tag and produces `5.2.0`.
 
 A local build gets `<series>.0`, which is what the .NET projects use when
 nothing overrides them.
