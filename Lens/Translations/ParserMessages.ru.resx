@@ -381,4 +381,16 @@
   <data name="AttributeArgumentValueExpected" xml:space="preserve">
     <value>LE2089: Ожидается значение именованного аргумента атрибута!</value>
   </data>
+  <data name="WithArgumentExpected" xml:space="preserve">
+    <value>LE2090: После 'with' ожидается выражение или тип!</value>
+  </data>
+  <data name="WithTypeExpected" xml:space="preserve">
+    <value>LE2091: После 'with type' ожидается название типа!</value>
+  </data>
+  <data name="WithKeywordExpected" xml:space="preserve">
+    <value>LE2092: После аргумента 'with' ожидается 'do' или 'get'!</value>
+  </data>
+  <data name="WithBodyExpected" xml:space="preserve">
+    <value>LE2093: Ожидается тело блока 'with'!</value>
+  </data>
 </root>

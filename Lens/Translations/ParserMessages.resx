@@ -381,4 +381,16 @@
   <data name="AttributeArgumentValueExpected" xml:space="preserve">
     <value>LE2089: A value of the named attribute argument is expected!</value>
   </data>
+  <data name="WithArgumentExpected" xml:space="preserve">
+    <value>LE2090: An expression or a type is expected after 'with'!</value>
+  </data>
+  <data name="WithTypeExpected" xml:space="preserve">
+    <value>LE2091: A type name is expected after 'with type'!</value>
+  </data>
+  <data name="WithKeywordExpected" xml:space="preserve">
+    <value>LE2092: Either 'do' or 'get' is expected after the argument of 'with'!</value>
+  </data>
+  <data name="WithBodyExpected" xml:space="preserve">
+    <value>LE2093: The body of the 'with' block is expected!</value>
+  </data>
 </root>

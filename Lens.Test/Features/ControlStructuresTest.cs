@@ -361,6 +361,46 @@ x
         }
 
         [Test]
+        public void UsingVariableIsAssignableInALoop()
+        {
+            var src = @"
+var x = 0
+let disp = new Lens.Test.Features.SampleDisposable (-> x = x + 1)
+for i in 1..3 do
+    using d = disp do
+        d = null
+x
+";
+            Test(src, 2);
+        }
+
+        [Test]
+        [TestCase("var i = 1\nif i > 0 then\n    i.ToString ()\ni", 1)]
+        [TestCase("var i = 1\nif i > 0 then i.ToString ()\ni", 1)]
+        [TestCase("var i = 1\nif i > 0 then\n    i.ToString ()\nelse\n    \"a\"\ni", 1)]
+        [TestCase("var i = 0\nwhile i < 3 do\n    i = i + 1\n    i.ToString ()\ni", 3)]
+        [TestCase("var n = 0\nfor i in 1..3 do\n    n = n + i\n    n.ToString ()\nn", 3)]
+        [TestCase("var n = 0\nfor i in new [1; 2; 3] do\n    n = n + i\n    n.ToString ()\nn", 6)]
+        [TestCase("var i = 0\nwhile i < 3 do\n    i = i + 1\n    if i > 0 then\n        i.ToString ()\ni", 3)]
+        [TestCase("var i = 0\nwhile i < 3 do\n    i = i + 1\n    if i > 0 then\n        i.ToString ()\n    else\n        \"a\"\ni", 3)]
+        [TestCase("fun f:int (i:int) ->\n    if i > 0 then\n        i.ToString ()\n    i\nf 1", 1)]
+        [TestCase("fun f:int ->\n    var i = 0\n    while i < 3 do\n        i = i + 1\n        i.ToString ()\n    i\nf ()", 3)]
+        [TestCase("var i = 0\nwhile i < 3 do\n    i = i + 1\n    while false do\n        i.ToString ()\n    i\ni", 3)]
+        public void ValueOfABlockNobodyReadsIsDropped(string src, int expected)
+        {
+            // the block ends with a value, the construct it belongs to is a statement in the
+            // middle of another block: the value is dropped once, by the block itself
+            Test(src, expected);
+        }
+
+        [Test]
+        public void ValueOfALastLoopIsStillReturned()
+        {
+            Test("var i = 0\nwhile i < 3 do\n    i = i + 1\n    i.ToString ()", "3");
+            Test("var i = 2\nif i > 0 then\n    \"a\"\nelse\n    \"b\"", "a");
+        }
+
+        [Test]
         public void UsingError1()
         {
             var src = @"

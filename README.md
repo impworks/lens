@@ -109,6 +109,23 @@ record User
 
 Positional arguments are passed to the attribute's constructor, and `Name=value` sets its property or field. All of them must be constants. The compiler respects `Obsolete` wherever it comes from: using anything marked with it is a warning, or an error if the attribute says so.
 
+The `with` expression names the members of a value, or the static members of a type, without saying what they are members of:
+
+```csharp
+// 'do' returns the value itself - a handy initializer
+let kitty = with new Kitty () do
+    Name = "Darla"
+    Level = 9001
+
+// 'get' returns the value of the block
+let total = with order get Price * Quantity
+
+// 'type' opens static members, including those of an enum
+let opts = with type RegexOptions get Multiline | Compiled | IgnoreCase
+```
+
+A name inside the block is looked up in the argument first and in the enclosing scope after that; nested blocks are searched from the inside out. Extension methods are not considered.
+
 ### Supported frameworks
 
 LENS targets `net47`, `netstandard2.0`, and `net11.0`.
@@ -191,6 +208,7 @@ The compiler already supports the following features:
 * Pattern matching (with [awesome regex support](https://github.com/impworks/lens/wiki/Pattern-Matching#9-regex-rule))
 * Automatic [memoization](https://github.com/impworks/lens/wiki/Functions#memoization) support
 * Shorthand operators
+* `with` blocks: members of a value or a type by their bare names
 * Basic optimizations like constant unrolling
 * Safe mode: certain types or namespaces can be disabled for security reasons
 

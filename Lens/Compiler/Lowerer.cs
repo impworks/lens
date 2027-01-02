@@ -198,6 +198,10 @@ namespace Lens.Compiler
                         LowerUsing(node, output);
                         return;
 
+                    case WithNode node:
+                        LowerWith(node, output);
+                        return;
+
                     case MatchNode node:
                         LowerMatch(node, output);
                         return;
@@ -742,6 +746,22 @@ namespace Lens.Compiler
                 },
                 output
             );
+        }
+
+        /// <summary>
+        /// Lowers the block of a 'with' whose value nobody reads, leaving the node itself alone.
+        ///
+        /// The node opens no protected region and does not branch, so a dispatch can land in the
+        /// middle of its block as freely as anywhere else: what the block was opened on sits in a
+        /// name, and inside a machine that name is a field which still holds it. The node has to
+        /// stay, though - it is what tells binding that the bare names in the block are members.
+        /// </summary>
+        private void LowerWith(WithNode node, List<NodeBase> output)
+        {
+            var lowered = node.Copy<WithNode>();
+            lowered.Expression = Spill(node.Expression, output);
+            lowered.Body = LowerBlock(node.Body, false);
+            output.Add(lowered);
         }
 
         /// <summary>

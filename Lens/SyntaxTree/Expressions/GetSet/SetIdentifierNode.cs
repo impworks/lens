@@ -39,6 +39,11 @@ namespace Lens.SyntaxTree.Expressions.GetSet
         /// </summary>
         private GlobalPropertyInfo _property;
 
+        /// <summary>
+        /// The member assignment this node stands for (if an enclosing 'with' block claims the name).
+        /// </summary>
+        private SetMemberNode _withMember;
+
         #endregion
 
         #region Resolve
@@ -47,6 +52,17 @@ namespace Lens.SyntaxTree.Expressions.GetSet
         {
             if (Identifier == "_")
                 Error(CompilerMessages.UnderscoreNameUsed);
+
+            // member of whatever an enclosing 'with' block was opened on
+            _withMember = null;
+            var frame = Local == null ? ctx.FindWithFrame(Identifier) : null;
+            if (frame != null)
+            {
+                _withMember = frame.CreateSetter(this, Identifier, Value);
+                ctx.RecordWithReference(this, frame, Identifier);
+
+                return _withMember.Resolve(ctx, mustReturn);
+            }
 
             var nameInfo = Local ?? ctx.Scope.FindLocal(Identifier);
             if (nameInfo != null)
@@ -119,6 +135,11 @@ namespace Lens.SyntaxTree.Expressions.GetSet
         #endregion
 
         #region Transform
+
+        protected override NodeBase Expand(Context ctx, bool mustReturn)
+        {
+            return _withMember ?? base.Expand(ctx, mustReturn);
+        }
 
         internal override IEnumerable<NodeChild> GetChildren()
         {

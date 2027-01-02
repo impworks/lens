@@ -45,6 +45,11 @@ namespace Lens.SyntaxTree.Expressions.GetSet
         private TypeEntry _labelType;
 
         /// <summary>
+        /// The member read this name stands for (if an enclosing 'with' block claims the name).
+        /// </summary>
+        private GetMemberNode _withMember;
+
+        /// <summary>
         /// Explicit type arguments for a generic function or an untagged generic label, if any.
         /// </summary>
         public List<TypeSignature> TypeHints { get; set; }
@@ -59,6 +64,19 @@ namespace Lens.SyntaxTree.Expressions.GetSet
         {
             if (Identifier == "_")
                 Error(CompilerMessages.UnderscoreNameUsed);
+
+            // member of whatever an enclosing 'with' block was opened on
+            _withMember = null;
+            var frame = Local == null ? ctx.FindWithFrame(Identifier) : null;
+            if (frame != null)
+            {
+                _withMember = frame.CreateGetter(this, Identifier, TypeHints);
+                _withMember.RefArgumentRequired = RefArgumentRequired;
+
+                ctx.RecordWithReference(this, frame, Identifier);
+
+                return _withMember.Resolve(ctx, mustReturn);
+            }
 
             // local variable
             var local = Local ?? ctx.Scope.FindLocal(Identifier);
@@ -206,6 +224,9 @@ namespace Lens.SyntaxTree.Expressions.GetSet
 
         protected override NodeBase Expand(Context ctx, bool mustReturn)
         {
+            if (_withMember != null)
+                return _withMember;
+
             if (_labelType != null)
                 return Expr.New(_labelType);
 

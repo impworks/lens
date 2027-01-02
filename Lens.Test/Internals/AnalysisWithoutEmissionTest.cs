@@ -1,4 +1,5 @@
 ﻿using System.Linq;
+using System.Reflection;
 using Lens.Compiler;
 using Lens.Translations;
 using NUnit.Framework;
@@ -440,6 +441,39 @@ stores.ConvertAll (x -> x.Stock)");
             ctx.Compile(Parse("1 + 2").ToList());
 
             Assert.IsTrue(ctx.HasEmitTarget);
+        }
+
+        [Test]
+        public void AWithBlockIsBoundWithoutAnAssembly()
+        {
+            var ctx = Analyze(@"
+let sb = with new System.Text.StringBuilder () do
+    Capacity = 10
+    Append ""a""
+let n = with sb get Length
+with type Math get Max n 2");
+
+            Assert.IsEmpty(ctx.Diagnostics.Select(d => d.Message).ToArray());
+            Assert.IsFalse(ctx.HasEmitTarget);
+        }
+
+        [Test]
+        [TestCase("with \"abc\" get Nonexistent", nameof(CompilerMessages.IdentifierNotFound))]
+        [TestCase("with \"abc\" do\n    Nonexistent = 1", nameof(CompilerMessages.VariableNotFound))]
+        [TestCase("with \"abc\" do\n    Length = 1", nameof(CompilerMessages.PropertyNoSetter))]
+        [TestCase("with new System.Text.StringBuilder () do\n    Capacity = \"a\"", nameof(CompilerMessages.ImplicitCastImpossible))]
+        [TestCase("with new System.Text.StringBuilder () do\n    Insert true", nameof(CompilerMessages.TypeMethodArgumentsMismatch))]
+        [TestCase("with type Math get Max \"a\"", nameof(CompilerMessages.TypeMethodArgumentsMismatch))]
+        [TestCase("with type Nonexistent get 1", nameof(CompilerMessages.TypeNotFound))]
+        [TestCase("with null get 1", nameof(CompilerMessages.ExpressionNull))]
+        [TestCase("with (print 1) do\n    1", nameof(CompilerMessages.ExpressionVoid))]
+        public void AMistakeInAWithBlockIsReportedWithoutEmission(string src, string messageName)
+        {
+            // a message is a resource rather than a constant, so a test case can only name it
+            var property = typeof(CompilerMessages).GetProperty(messageName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            var message = (string) property.GetValue(null);
+
+            AssertReports(Analyze(src), message);
         }
 
         [Test]

@@ -115,7 +115,10 @@ namespace Lens.SyntaxTree.ControlFlow
                 // if (...) { ... }
                 gen.EmitBranchFalse(endLabel);
                 TrueAction.Emit(ctx, mustReturn);
-                if (!TrueAction.Resolve(ctx).IsVoid())
+
+                // a condition without an alternative has no value, so the one its block was asked
+                // to leave behind is dropped. A block that was not asked leaves nothing
+                if (mustReturn && !TrueAction.Resolve(ctx).IsVoid())
                     gen.EmitPop();
 
                 gen.MarkLabel(endLabel);

@@ -4,8 +4,10 @@ using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Lens.Compiler;
+using Lens.Lexer;
 using Lens.Resolver;
 using Lens.SyntaxTree;
+using Lens.SyntaxTree.ControlFlow;
 
 namespace Lens.Analysis
 {
@@ -43,6 +45,12 @@ namespace Lens.Analysis
             var namespacePrefix = FindNamespacePrefix(position);
             if (namespacePrefix != null)
                 return CompleteNamespaces(namespacePrefix);
+
+            // 'with type' is followed by a type as well, and any type will do: a static class or
+            // an enum is what such a block is most often opened on
+            var withTypePrefix = FindWithTypePrefix(position);
+            if (withTypePrefix != null)
+                return CompleteTypes(withTypePrefix, false);
 
             var receiver = FindReceiver(position);
             if (receiver != null)
@@ -86,7 +94,10 @@ namespace Lens.Analysis
         /// Nothing but a type may: the names in scope are all wrong there, and there are enough of
         /// them to bury the one word that would have compiled.
         /// </summary>
-        private IReadOnlyList<CompletionEntry> CompleteTypes(string prefix)
+        /// <param name="constructibleOnly">
+        /// True after a 'new', which can only be followed by something that has a constructor.
+        /// </param>
+        private IReadOnlyList<CompletionEntry> CompleteTypes(string prefix, bool constructibleOnly = true)
         {
             var result = new List<CompletionEntry>();
             var seen = new HashSet<string>();
@@ -120,7 +131,7 @@ namespace Lens.Analysis
 
             foreach (var curr in prefix.Length == 0 ? _context.TypesInScope() : _context.TypesInNamespace(prefix))
             {
-                if (!IsConstructible(curr))
+                if (constructibleOnly ? !IsConstructible(curr) : !IsNameable(curr))
                     continue;
 
                 var name = TypeNames.ShortNameOf(curr);
@@ -277,6 +288,14 @@ namespace Lens.Analysis
         }
 
         /// <summary>
+        /// Whether a type is one a script could name: not something a compiler generated.
+        /// </summary>
+        private static bool IsNameable(Type type)
+        {
+            return !type.IsSpecialName && type.Name.IndexOf('<') < 0;
+        }
+
+        /// <summary>
         /// Everything visible at a position: locals in scope, then the environment.
         /// </summary>
         private IReadOnlyList<CompletionEntry> CompleteNames(LexemLocation position)
@@ -284,22 +303,7 @@ namespace Lens.Analysis
             var result = new List<CompletionEntry>();
             var seen = new HashSet<string>();
 
-            foreach (var scope in _context.ScopesAt(position))
-            {
-                foreach (var local in scope.Locals.Values)
-                {
-                    if (local.Name.StartsWith("<") || !seen.Add(local.Name))
-                        continue;
-
-                    result.Add(
-                        new CompletionEntry(
-                            local.Name,
-                            local.ArgumentId != null ? SymbolKind.Parameter : SymbolKind.Local,
-                            TypeName(local.Type)
-                        )
-                    );
-                }
-            }
+            AddScopedNames(result, seen, position);
 
             foreach (var curr in _context.DefinedProperties)
             {
@@ -323,6 +327,11 @@ namespace Lens.Analysis
                 result.Add(new CompletionEntry(curr.Key, SymbolKind.HostType, curr.Value.TypeInfo?.FullName ?? curr.Key));
             }
 
+            // 'get' is a keyword in one place only - where it ends the argument of a 'with' - and
+            // is offered there, beside the 'do' that may end it as well
+            if (IsEndingWithArgument(position) && seen.Add(WithGetKeyword))
+                result.Add(new CompletionEntry(WithGetKeyword, SymbolKind.Keyword, "keyword"));
+
             foreach (var curr in Keywords)
             {
                 if (seen.Add(curr))
@@ -333,10 +342,194 @@ namespace Lens.Analysis
         }
 
         /// <summary>
+        /// The word that makes a 'with' expression return the value of its block.
+        /// </summary>
+        private const string WithGetKeyword = "get";
+
+        /// <summary>
+        /// Whether the caret is where the argument of a 'with' may end: the header is written on
+        /// this line, something of its argument precedes the word being typed, and neither 'do'
+        /// nor 'get' has been written yet.
+        /// </summary>
+        private bool IsEndingWithArgument(LexemLocation position)
+        {
+            var hasArgument = false;
+            var found = false;
+
+            foreach (var curr in _lexer.Lexems)
+            {
+                if (curr.StartLocation.Line != position.Line)
+                    continue;
+
+                // the word the caret is in, or against the end of, is the one being typed
+                if (curr.EndLocation.Offset >= position.Offset)
+                    break;
+
+                switch (curr.Type)
+                {
+                    case LexemType.With:
+                        found = true;
+                        hasArgument = false;
+                        break;
+
+                    case LexemType.Match:
+                        // 'match x with' ends a line with the same word and opens no block
+                        return false;
+
+                    case LexemType.Do:
+                        found = false;
+                        break;
+
+                    case LexemType.Type:
+                        // 'with type' has not named its argument yet
+                        break;
+
+                    case LexemType.Identifier when curr.Value == WithGetKeyword && hasArgument:
+                        found = false;
+                        break;
+
+                    default:
+                        hasArgument = true;
+                        break;
+                }
+            }
+
+            return found && hasArgument;
+        }
+
+        /// <summary>
+        /// The names that come from the scopes around a position: the variables declared in them,
+        /// and the members of whatever the 'with' blocks among them were opened on.
+        ///
+        /// A block is most often being typed into when the question is asked, and a block whose
+        /// statement is half-written - or not written at all yet - does not parse, which leaves
+        /// nothing in the tree to say the caret is inside one. So when the file is broken and a
+        /// 'with' stands somewhere above the caret, the file is read a second time with a name
+        /// put where the caret is, and that reading answers if it finds a block there.
+        /// </summary>
+        private void AddScopedNames(List<CompletionEntry> target, HashSet<string> seen, LexemLocation position)
+        {
+            var patched = HasWithFrameAt(position) ? null : WithPlaceholderAt(position);
+            if (patched != null)
+            {
+                // the placeholder follows the space that sets it apart from whatever precedes it
+                var inside = new LexemLocation {Line = position.Line, Offset = position.Offset + 2};
+
+                using (var variant = _analyzer.AnalyzeVariant(patched, _baseDirectory))
+                {
+                    if (variant.HasWithFrameAt(inside))
+                    {
+                        variant.AddScopedNamesAt(target, seen, inside);
+                        return;
+                    }
+                }
+            }
+
+            AddScopedNamesAt(target, seen, position);
+        }
+
+        /// <summary>
+        /// The scoped names as this reading of the file sees them, from the innermost scope
+        /// outwards - the order in which binding looks a name up, so that what is listed first is
+        /// what the name would mean.
+        /// </summary>
+        private void AddScopedNamesAt(List<CompletionEntry> target, HashSet<string> seen, LexemLocation position)
+        {
+            foreach (var scope in _context.ScopesAt(position))
+            {
+                foreach (var local in scope.Locals.Values)
+                {
+                    if (local.Name.StartsWith("<") || !seen.Add(local.Name))
+                        continue;
+
+                    target.Add(
+                        new CompletionEntry(
+                            local.Name,
+                            local.ArgumentId != null ? SymbolKind.Parameter : SymbolKind.Local,
+                            TypeName(local.Type)
+                        )
+                    );
+                }
+
+                // the block's own variables shadow the members, and the members everything outside
+                var frame = WithFrameAt(scope, position);
+                if (frame == null)
+                    continue;
+
+                foreach (var member in CompleteMembers(frame.Type, frame.IsStatic, false))
+                {
+                    if (seen.Add(member.Label))
+                        target.Add(member);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether a position is inside the block of a 'with' expression.
+        /// </summary>
+        private bool HasWithFrameAt(LexemLocation position)
+        {
+            return _context.ScopesAt(position).Any(x => WithFrameAt(x, position) != null);
+        }
+
+        /// <summary>
+        /// The 'with' frame of a scope, if the position is really inside its block.
+        ///
+        /// A block is recorded as reaching up to whatever follows it, so the start of the next
+        /// statement counts as its last position - which is right for a name being typed at the
+        /// end of its last line, and wrong for one typed after it at a shallower indent.
+        /// </summary>
+        private WithFrame WithFrameAt(Scope scope, LexemLocation position)
+        {
+            if (scope.With == null)
+                return null;
+
+            var block = _context.BoundScopes.FirstOrDefault(x => x.Value == scope).Key as CodeBlockNode;
+            var first = block?.Statements.FirstOrDefault();
+
+            if (first != null && first.StartLocation.Line != 0 && position.Line > first.StartLocation.Line && position.Offset < first.StartLocation.Offset)
+                return null;
+
+            return scope.With;
+        }
+
+        /// <summary>
+        /// The source with a name written at a position, or null when doing so could not reveal a
+        /// 'with' block around it: the file parses as it stands, or has no 'with' above the caret.
+        /// </summary>
+        private string WithPlaceholderAt(LexemLocation position)
+        {
+            if (!HasSyntaxErrors)
+                return null;
+
+            var caret = IndexOf(position);
+            if (caret < 0)
+                return null;
+
+            var mentioned = _lexer.Lexems.Any(
+                x => x.Type == LexemType.With
+                     && (x.StartLocation.Line < position.Line || (x.StartLocation.Line == position.Line && x.StartLocation.Offset < position.Offset))
+            );
+
+            return mentioned
+                ? Source.Substring(0, caret) + " " + WithPlaceholder + " " + Source.Substring(caret)
+                : null;
+        }
+
+        /// <summary>
+        /// A name no script declares, standing in for the one that is about to be typed.
+        /// </summary>
+        private const string WithPlaceholder = "__lens_caret__";
+
+        /// <summary>
         /// The members of a type, extension methods included - a LENS script spends most of its
         /// time in LINQ, and an editor that does not offer Select is not offering much.
         /// </summary>
-        private IReadOnlyList<CompletionEntry> CompleteMembers(TypeEntry type, bool isStatic)
+        /// <param name="includeExtensions">
+        /// False for the members a 'with' block offers: an extension method is not a member, and a
+        /// block does not resolve one by its bare name.
+        /// </param>
+        private IReadOnlyList<CompletionEntry> CompleteMembers(TypeEntry type, bool isStatic, bool includeExtensions = true)
         {
             var result = new List<CompletionEntry>();
             var seen = new HashSet<string>();
@@ -365,7 +558,7 @@ namespace Lens.Analysis
             AddReflectedMembers(result, seen, type, isStatic);
 
             // an extension method is called on a value, never on a type name
-            if (!isStatic)
+            if (!isStatic && includeExtensions)
                 AddExtensionMethods(result, seen, type);
 
             return result;
@@ -731,6 +924,39 @@ namespace Lens.Analysis
         }
 
         /// <summary>
+        /// A 'with type' and the type name being written after it, split the way a 'new' is.
+        /// </summary>
+        private static readonly Regex WithTypeExpression = new Regex(
+            @"(^|[^A-Za-z0-9_])with\s+type\s+(?<prefix>[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*\.)?[A-Za-z0-9_]*$",
+            RegexOptions.Compiled
+        );
+
+        /// <summary>
+        /// The namespace the type of a 'with type' block is being written under, "" when the name
+        /// is unqualified, or null when the caret is not naming such a type at all.
+        ///
+        /// Read off the text, as it is after a 'new': a header that stops at its type does not
+        /// parse, and the dots in it separate namespaces rather than reaching members.
+        /// </summary>
+        private string FindWithTypePrefix(LexemLocation position)
+        {
+            var caret = IndexOf(position);
+            if (caret < 0)
+                return null;
+
+            var start = caret;
+            while (start > 0 && Source[start - 1] != '\n')
+                start--;
+
+            var match = WithTypeExpression.Match(Source.Substring(start, caret - start));
+            if (!match.Success)
+                return null;
+
+            var prefix = match.Groups["prefix"].Value;
+            return prefix.Length == 0 ? "" : prefix.Substring(0, prefix.Length - 1);
+        }
+
+        /// <summary>
         /// What the caret is completing a member of, or null when it is not completing one at all.
         /// </summary>
         private Receiver FindReceiver(LexemLocation position)
@@ -825,7 +1051,12 @@ namespace Lens.Analysis
             // expression the caret sits inside of needs: 'new [ x. ]' loses its closing bracket -
             // and with it the whole statement - if the rest of the line goes as well. The wider
             // blanking is still tried afterwards, for a tail that does not survive on its own.
-            var type = TypeOfVariant(BlankAccessor(receiverEnd, caret), end, preferWidest)
+            // The argument of a 'with' that has not got as far as its 'do' yet is not an expression
+            // either way - the header alone does not parse - so it is given a block. That reading
+            // goes first: without it the header is dropped, and a block around it would answer for
+            // the position instead.
+            var type = TypeOfVariant(CloseWithHeader(receiverEnd, caret), end, preferWidest)
+                       ?? TypeOfVariant(BlankAccessor(receiverEnd, caret), end, preferWidest)
                        ?? TypeOfVariant(BlankLineTail(receiverEnd), end, preferWidest);
 
             return ReferenceEquals(type, null)
@@ -925,6 +1156,39 @@ namespace Lens.Analysis
 
             return Source.Substring(0, from) + new string(' ', end - from) + Source.Substring(end);
         }
+
+        /// <summary>
+        /// Replaces the accessor being completed with the block an unfinished 'with' header is
+        /// missing. Returns null when no 'with' is written on the line before that point, or when
+        /// something follows the accessor - a header that goes on is not one to finish.
+        /// Every position up to the point stays where it was.
+        /// </summary>
+        private string CloseWithHeader(int from, int caret)
+        {
+            var start = from;
+            while (start > 0 && Source[start - 1] != '\n')
+                start--;
+
+            if (!WithHeader.IsMatch(Source.Substring(start, from - start)))
+                return null;
+
+            var end = caret;
+            while (end < Source.Length && IsNameChar(Source[end]))
+                end++;
+
+            for (var idx = end; idx < Source.Length && Source[idx] != '\r' && Source[idx] != '\n'; idx++)
+            {
+                if (!char.IsWhiteSpace(Source[idx]))
+                    return null;
+            }
+
+            return Source.Substring(0, from) + " do ()" + Source.Substring(end);
+        }
+
+        /// <summary>
+        /// A 'with' somewhere on a line.
+        /// </summary>
+        private static readonly Regex WithHeader = new Regex(@"(^|[^A-Za-z0-9_])with\s", RegexOptions.Compiled);
 
         /// <summary>
         /// The bound type of an expression that ends at a position.

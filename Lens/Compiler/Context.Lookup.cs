@@ -496,20 +496,23 @@ namespace Lens.Compiler
         /// name, or it has, and none of the overloads takes what the call passes. Resolution
         /// itself cannot say which, because it reports both as a name that did not resolve.
         /// </summary>
-        public bool HasMethodNamed(TypeEntry type, string name)
+        /// <param name="isStatic">
+        /// Narrows the question to static or to instance methods. Null asks about either kind.
+        /// </param>
+        public bool HasMethodNamed(TypeEntry type, string name, bool? isStatic = null)
         {
             if (ReferenceEquals(type, null))
                 return false;
 
             if (type.IsGenericParameter)
-                return ResolveConstraintsOf(type).Any(x => HasMethodNamed(x, name));
+                return ResolveConstraintsOf(type).Any(x => HasMethodNamed(x, name, isStatic));
 
             var declared = FindDeclaredType(type);
             if (declared == null)
             {
                 try
                 {
-                    if (ReflectionHelper.GetMethodsByName(LookupTargetOf(type), name).Any())
+                    if (ReflectionHelper.GetMethodsByName(LookupTargetOf(type), name).Any(m => isStatic == null || m.IsStatic == isStatic))
                         return true;
                 }
                 catch (KeyNotFoundException)
@@ -528,19 +531,19 @@ namespace Lens.Compiler
                 // interface a class implements is not, for the reasons IsReachableThroughInterface
                 // spells out
                 return type.GetInterfaces(Resolver)
-                           .Any(x => HostMethodsNamed(x, name).Any(m => type.IsInterface || (!m.IsStatic && !m.IsAbstract)));
+                           .Any(x => HostMethodsNamed(x, name).Any(m => (isStatic == null || m.IsStatic == isStatic) && (type.IsInterface || (!m.IsStatic && !m.IsAbstract))));
             }
 
             try
             {
-                if (declared.Entity.ResolveMethodGroup(name).Any())
+                if (declared.Entity.ResolveMethodGroup(name).Any(m => isStatic == null || m.IsStatic == isStatic))
                     return true;
             }
             catch (KeyNotFoundException)
             {
             }
 
-            return HasMethodNamed(declared.BaseType, name);
+            return HasMethodNamed(declared.BaseType, name, isStatic);
         }
 
         /// <summary>
