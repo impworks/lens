@@ -140,6 +140,20 @@ namespace Lens.SyntaxTree.Expressions.GetSet
         /// </summary>
         private NodeBase ExpandIdentifier(Context ctx, SetIdentifierNode node)
         {
+            // a name an enclosing 'with' block claims is a member, and is expanded as one: that is
+            // the only way an event can be subscribed to by its bare name
+            var frame = node.Local == null ? ctx.FindWithFrame(node.Identifier) : null;
+            if (frame != null)
+            {
+                // the assignment inside a shorthand has no location of its own: the shorthand is
+                // what the parser bound, and it starts with the same name
+                var origin = node.StartLocation.Line == 0 ? (LocationEntity) this : node;
+                ctx.RecordWithReference(origin, frame, node.Identifier);
+
+                var member = frame.CreateSetter(origin, node.Identifier, node.Value);
+                return ExpandEvent(ctx, member) ?? ExpandMember(ctx, member);
+            }
+
             var inPlace = ExpandInPlace(ctx, Expr.Get(node.Identifier), node.Value);
             if (inPlace != null)
                 return inPlace;
@@ -191,9 +205,10 @@ namespace Lens.SyntaxTree.Expressions.GetSet
             if (!_operatorType.IsAnyOf(LexemType.Plus, LexemType.Minus))
                 return null;
 
-            var type = node.StaticType != null
-                ? ctx.ResolveType(node.StaticType)
-                : node.Expression.Resolve(ctx);
+            var type = node.StaticTypeInfo
+                       ?? (node.StaticType != null
+                           ? ctx.ResolveType(node.StaticType)
+                           : node.Expression.Resolve(ctx));
 
             try
             {
@@ -215,6 +230,26 @@ namespace Lens.SyntaxTree.Expressions.GetSet
         /// </summary>
         private NodeBase ExpandMember(Context ctx, SetMemberNode node)
         {
+            // a static member of a type the compiler already has in hand
+            if (node.StaticTypeInfo != null)
+            {
+                var inPlaceKnown = ExpandInPlace(ctx, Expr.GetMember(node.StaticTypeInfo, node.MemberName), node.Value);
+                if (inPlaceKnown != null)
+                    return inPlaceKnown;
+
+                return Expr.SetMember(
+                    node.StaticTypeInfo,
+                    node.MemberName,
+                    _assignmentOperator(
+                        Expr.GetMember(
+                            node.StaticTypeInfo,
+                            node.MemberName
+                        ),
+                        node.Value
+                    )
+                );
+            }
+
             // type::name += value
             if (node.StaticType != null)
             {
@@ -236,7 +271,7 @@ namespace Lens.SyntaxTree.Expressions.GetSet
             }
 
             // simple case: no need to cache expression
-            if (node.Expression is SetIdentifierNode)
+            if (node.Expression is SetIdentifierNode || node.Expression is GetIdentifierNode)
             {
                 var inPlaceSimple = ExpandInPlace(ctx, Expr.GetMember(node.Expression, node.MemberName), node.Value);
                 if (inPlaceSimple != null)

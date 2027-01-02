@@ -61,6 +61,9 @@ namespace Lens.Compiler
                 case MatchNode node:
                     return SpillMatch(node, output);
 
+                case WithNode node:
+                    return SpillWith(node, output);
+
                 case BooleanOperatorNode node:
                     return SpillShortCircuit(node, output);
 
@@ -180,6 +183,55 @@ namespace Lens.Compiler
             var result = DeferredName(output);
             LowerMatch(node, output, result);
             return Read(result, node);
+        }
+
+        /// <summary>
+        /// A 'with' whose value is wanted and whose block suspends.
+        ///
+        /// The block becomes a statement, as any block that suspends has to, and the value is read
+        /// from a name afterwards: the name the block was opened on for the 'do' form, and a name
+        /// the last statement of the block assigns to for the 'get' form.
+        ///
+        ///     var target = [argument]             # 'do'
+        ///     with target do [block]
+        ///     target
+        ///
+        ///     var result                          # 'get'
+        ///     with [argument] get
+        ///         [block, assigning its value to result]
+        ///     result
+        /// </summary>
+        private NodeBase SpillWith(WithNode node, List<NodeBase> output)
+        {
+            var lowered = node.Copy<WithNode>();
+            lowered.Expression = Spill(node.Expression, output);
+
+            if (node.ReturnsBody)
+            {
+                var result = DeferredName(output);
+                lowered.Body = LowerBlock(AssignTail(node.Body, result), false);
+                output.Add(lowered);
+                return Read(result, node);
+            }
+
+            lowered.Body = LowerBlock(node.Body, false);
+
+            // a block opened on a type has nothing to answer with
+            if (node.Expression == null)
+            {
+                output.Add(lowered);
+
+                var unit = Expr.Unit();
+                CopyLocation(node, unit);
+                return unit;
+            }
+
+            var target = _ctx.Unique.TempVariableName();
+            output.Add(Expr.Var(target, lowered.Expression));
+            lowered.Expression = Read(target, node.Expression);
+            output.Add(lowered);
+
+            return Read(target, node);
         }
 
         /// <summary>

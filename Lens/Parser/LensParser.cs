@@ -82,6 +82,17 @@ namespace Lens.Parser
         /// </summary>
         private int _lexemId;
 
+        /// <summary>
+        /// How many 'with' arguments are being parsed right now. Inside one, the word 'get' ends
+        /// the expression instead of being a name in it.
+        /// </summary>
+        private int _withHeaderDepth;
+
+        /// <summary>
+        /// The contextual keyword that makes a 'with' expression produce the value of its block.
+        /// </summary>
+        private const string WithGetKeyword = "get";
+
         #endregion
 
         #region Globals
@@ -1117,6 +1128,10 @@ namespace Lens.Parser
         /// </summary>
         private GetIdentifierNode ParseLvalueIdExpr()
         {
+            // the word that ends the argument of a 'with' is not a name inside it
+            if (_withHeaderDepth > 0 && PeekContextualKeyword(WithGetKeyword))
+                return null;
+
             if (!Peek(LexemType.Identifier))
                 return null;
 
@@ -1252,7 +1267,7 @@ namespace Lens.Parser
         #region Block control structures
 
         /// <summary>
-        /// block_expr                                  = if_block | while_block | for_block | using_block | try_stmt | match_block | new_block_expr | invoke_block_expr | invoke_block_pass_expr | lambda_block_expr
+        /// block_expr                                  = if_block | while_block | for_block | using_block | with_block | try_stmt | match_block | new_block_expr | invoke_block_expr | invoke_block_pass_expr | lambda_block_expr
         /// </summary>
         private NodeBase ParseBlockExpr()
         {
@@ -1260,6 +1275,7 @@ namespace Lens.Parser
                    ?? Attempt(ParseWhileBlock)
                    ?? Attempt(ParseForBlock)
                    ?? Attempt(ParseUsingBlock)
+                   ?? Attempt(ParseWithBlock)
                    ?? Attempt(ParseTryStmt)
                    ?? Attempt(ParseMatchBlock)
                    ?? Attempt(ParseNewBlockExpr)
@@ -1320,6 +1336,19 @@ namespace Lens.Parser
                 return null;
 
             node.Body = Ensure(ParseBlock, ParserMessages.UsingBodyExpected);
+            return node;
+        }
+
+        /// <summary>
+        /// with_block                                  = with_header block
+        /// </summary>
+        private WithNode ParseWithBlock()
+        {
+            var node = Attempt(ParseWithHeader);
+            if (node == null)
+                return null;
+
+            node.Body = Ensure(ParseBlock, ParserMessages.WithBodyExpected);
             return node;
         }
 
@@ -1485,6 +1514,54 @@ namespace Lens.Parser
 
             node.Expression = Ensure(ParseLineExpr, ParserMessages.ExpressionExpected);
             Ensure(LexemType.Do, ParserMessages.SymbolExpected, "do");
+
+            return node;
+        }
+
+        /// <summary>
+        /// with_header                                 = "with" with_arg ( "do" | "get" )
+        /// with_arg                                    = "type" type | line_expr
+        ///
+        /// "get" is a contextual keyword: an ordinary identifier everywhere except after the
+        /// argument of a 'with'. The argument is an expression, and an expression takes every name
+        /// that follows it for an argument of a call, so the word has to end the expression rather
+        /// than be looked for once the expression is over.
+        /// </summary>
+        private WithNode ParseWithHeader()
+        {
+            if (!Check(LexemType.With))
+                return null;
+
+            var node = new WithNode();
+
+            if (Check(LexemType.Type))
+            {
+                node.StaticType = Ensure(ParseType, ParserMessages.WithTypeExpected);
+            }
+            else
+            {
+                var outer = _withHeaderDepth;
+                _withHeaderDepth++;
+
+                try
+                {
+                    node.Expression = Ensure(ParseLineExpr, ParserMessages.WithArgumentExpected);
+                }
+                finally
+                {
+                    _withHeaderDepth = outer;
+                }
+            }
+
+            if (PeekContextualKeyword(WithGetKeyword))
+            {
+                Skip();
+                node.ReturnsBody = true;
+            }
+            else if (!Check(LexemType.Do))
+            {
+                Error(ParserMessages.WithKeywordExpected);
+            }
 
             return node;
         }
@@ -2151,7 +2228,7 @@ namespace Lens.Parser
         }
 
         /// <summary>
-        /// line_expr                                   = await_expr | if_line | while_line | for_line | using_line | throw_stmt | new_object_line | typeop_expr | line_range_expr
+        /// line_expr                                   = await_expr | if_line | while_line | for_line | using_line | with_line | throw_stmt | new_object_line | typeop_expr | line_range_expr
         /// </summary>
         private NodeBase ParseLineExpr()
         {
@@ -2160,6 +2237,7 @@ namespace Lens.Parser
                    ?? Attempt(ParseWhileLine)
                    ?? Attempt(ParseForLine)
                    ?? Attempt(ParseUsingLine)
+                   ?? Attempt(ParseWithLine)
                    ?? Attempt(ParseThrowStmt)
                    ?? Attempt(ParseNewObjectExpr)
                    ?? Attempt(ParseTypeopExpr)
@@ -2417,6 +2495,26 @@ namespace Lens.Parser
                 return null;
 
             node.Body.Add(Ensure(ParseLineStmt, ParserMessages.UsingExpressionExpected));
+            return node;
+        }
+
+        /// <summary>
+        /// with_line                                   = with_header line_stmt
+        /// </summary>
+        private WithNode ParseWithLine()
+        {
+            var node = Attempt(ParseWithHeader);
+            if (node == null)
+                return null;
+
+            var stmt = Ensure(ParseLineStmt, ParserMessages.WithBodyExpected);
+
+            // the block is the statement, and is where the statement is: an editor asks which
+            // block a position belongs to, and a block without a location belongs to none
+            node.Body = new CodeBlockNode {stmt};
+            node.Body.StartLocation = stmt.StartLocation;
+            node.Body.EndLocation = stmt.EndLocation;
+
             return node;
         }
 

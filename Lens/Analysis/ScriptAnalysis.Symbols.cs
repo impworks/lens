@@ -41,7 +41,9 @@ namespace Lens.Analysis
             if (AttributeNameAt(lexem) != null || AttributeArgumentNames().Any(x => SameSpan(x, SpanOf(lexem))))
                 return FindAttributeSymbol(lexem);
 
-            var symbol = FindLocalSymbol(position) ?? FindGlobalSymbol(lexem);
+            // a name a 'with' block claims comes before the globals, as it does while binding: it
+            // shadows a function or a type that happens to be spelled the same way
+            var symbol = FindLocalSymbol(position) ?? FindWithSymbol(lexem) ?? FindGlobalSymbol(lexem);
 
             // a type written after a 'new' is being called, not merely named, and which of its
             // constructors will be reached is the question the arguments about to be typed answer
@@ -82,6 +84,75 @@ namespace Lens.Analysis
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// A member named on its own inside a 'with' block.
+        ///
+        /// Nothing about the text says that it is one - it is written exactly like a variable - so
+        /// the answer comes from binding, which recorded every name it resolved through a block.
+        /// A field of a record the script declares is the script's own name and gets its reference
+        /// list; anything else is a .NET member and is described only.
+        /// </summary>
+        private ScriptSymbol FindWithSymbol(Lexem lexem)
+        {
+            var reference = FindWithReference(lexem);
+            if (reference == null)
+                return null;
+
+            var type = reference.Frame.Type;
+
+            var declared = _context.DeclarationOf(type);
+            if (declared != null && !declared.IsImported && !reference.Frame.IsStatic)
+            {
+                var field = BuildRecordFieldSymbol(declared.Name, lexem.Value);
+                if (field != null)
+                    return field;
+            }
+
+            string detail;
+            try
+            {
+                detail = DescribeMember(type, reference.Frame.IsStatic, lexem.Value);
+            }
+            catch (Exception)
+            {
+                // a tooltip that says only the name beats one that stops the editor
+                detail = null;
+            }
+
+            return new ScriptSymbol(lexem.Value, SymbolKind.Member, detail ?? lexem.Value, null, new[] {SpanOf(lexem)}, false, RenameRefusedForExternal);
+        }
+
+        /// <summary>
+        /// The 'with' block a name was bound through, if the lexem is such a name.
+        /// </summary>
+        private WithReference FindWithReference(Lexem lexem)
+        {
+            foreach (var curr in _context.WithReferences)
+            {
+                // the node that names the member may go on past the name - an assignment spans its
+                // value too - but it always begins with it
+                var start = curr.Location.StartLocation;
+
+                if (curr.Name == lexem.Value && start.Line == lexem.StartLocation.Line && start.Offset == lexem.StartLocation.Offset)
+                    return curr;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Where every name bound through a 'with' block is written.
+        /// </summary>
+        private IEnumerable<TextSpan> WithReferenceSpans()
+        {
+            foreach (var curr in _context.WithReferences)
+            {
+                var span = NarrowToName(SpanOf(curr.Location), curr.Name);
+                if (!span.IsEmpty)
+                    yield return span;
+            }
         }
 
         /// <summary>
@@ -505,6 +576,17 @@ namespace Lens.Analysis
                 if (!span.IsEmpty)
                     yield return span;
             }
+
+            // and every place it is named on its own, inside a 'with' block opened on the type
+            foreach (var curr in _context.WithReferences)
+            {
+                if (curr.Name != name || curr.Frame.IsStatic || curr.Frame.Type != owner)
+                    continue;
+
+                var span = NarrowToName(SpanOf(curr.Location), name);
+                if (!span.IsEmpty)
+                    yield return span;
+            }
         }
 
         /// <summary>
@@ -605,7 +687,11 @@ namespace Lens.Analysis
         private IReadOnlyList<TextSpan> GlobalSpans(string name)
         {
             var taken = new HashSet<string>(
-                _context.LocalSymbols.SelectMany(LocalSpans).Concat(AttributeArgumentNames()).Select(Key)
+                _context.LocalSymbols.SelectMany(LocalSpans)
+                        .Concat(AttributeArgumentNames())
+                        // a member named through a 'with' block is not the global of the same name
+                        .Concat(WithReferenceSpans())
+                        .Select(Key)
             );
 
             var result = new List<TextSpan>();

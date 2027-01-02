@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Lens.Compiler;
 using Lens.Resolver;
 using Lens.SyntaxTree;
+using Lens.SyntaxTree.ControlFlow;
 
 namespace Lens.Analysis
 {
@@ -284,22 +285,7 @@ namespace Lens.Analysis
             var result = new List<CompletionEntry>();
             var seen = new HashSet<string>();
 
-            foreach (var scope in _context.ScopesAt(position))
-            {
-                foreach (var local in scope.Locals.Values)
-                {
-                    if (local.Name.StartsWith("<") || !seen.Add(local.Name))
-                        continue;
-
-                    result.Add(
-                        new CompletionEntry(
-                            local.Name,
-                            local.ArgumentId != null ? SymbolKind.Parameter : SymbolKind.Local,
-                            TypeName(local.Type)
-                        )
-                    );
-                }
-            }
+            AddScopedNames(result, seen, position);
 
             foreach (var curr in _context.DefinedProperties)
             {
@@ -333,10 +319,138 @@ namespace Lens.Analysis
         }
 
         /// <summary>
+        /// The names that come from the scopes around a position: the variables declared in them,
+        /// and the members of whatever the 'with' blocks among them were opened on.
+        ///
+        /// A block is most often being typed into when the question is asked, and a block whose
+        /// statement is half-written - or not written at all yet - does not parse, which leaves
+        /// nothing in the tree to say the caret is inside one. So when the file is broken and a
+        /// 'with' stands somewhere above the caret, the file is read a second time with a name
+        /// put where the caret is, and that reading answers if it finds a block there.
+        /// </summary>
+        private void AddScopedNames(List<CompletionEntry> target, HashSet<string> seen, LexemLocation position)
+        {
+            var patched = HasWithFrameAt(position) ? null : WithPlaceholderAt(position);
+            if (patched != null)
+            {
+                // the placeholder follows the space that sets it apart from whatever precedes it
+                var inside = new LexemLocation {Line = position.Line, Offset = position.Offset + 2};
+
+                using (var variant = _analyzer.AnalyzeVariant(patched, _baseDirectory))
+                {
+                    if (variant.HasWithFrameAt(inside))
+                    {
+                        variant.AddScopedNamesAt(target, seen, inside);
+                        return;
+                    }
+                }
+            }
+
+            AddScopedNamesAt(target, seen, position);
+        }
+
+        /// <summary>
+        /// The scoped names as this reading of the file sees them, from the innermost scope
+        /// outwards - the order in which binding looks a name up, so that what is listed first is
+        /// what the name would mean.
+        /// </summary>
+        private void AddScopedNamesAt(List<CompletionEntry> target, HashSet<string> seen, LexemLocation position)
+        {
+            foreach (var scope in _context.ScopesAt(position))
+            {
+                foreach (var local in scope.Locals.Values)
+                {
+                    if (local.Name.StartsWith("<") || !seen.Add(local.Name))
+                        continue;
+
+                    target.Add(
+                        new CompletionEntry(
+                            local.Name,
+                            local.ArgumentId != null ? SymbolKind.Parameter : SymbolKind.Local,
+                            TypeName(local.Type)
+                        )
+                    );
+                }
+
+                // the block's own variables shadow the members, and the members everything outside
+                var frame = WithFrameAt(scope, position);
+                if (frame == null)
+                    continue;
+
+                foreach (var member in CompleteMembers(frame.Type, frame.IsStatic, false))
+                {
+                    if (seen.Add(member.Label))
+                        target.Add(member);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether a position is inside the block of a 'with' expression.
+        /// </summary>
+        private bool HasWithFrameAt(LexemLocation position)
+        {
+            return _context.ScopesAt(position).Any(x => WithFrameAt(x, position) != null);
+        }
+
+        /// <summary>
+        /// The 'with' frame of a scope, if the position is really inside its block.
+        ///
+        /// A block is recorded as reaching up to whatever follows it, so the start of the next
+        /// statement counts as its last position - which is right for a name being typed at the
+        /// end of its last line, and wrong for one typed after it at a shallower indent.
+        /// </summary>
+        private WithFrame WithFrameAt(Scope scope, LexemLocation position)
+        {
+            if (scope.With == null)
+                return null;
+
+            var block = _context.BoundScopes.FirstOrDefault(x => x.Value == scope).Key as CodeBlockNode;
+            var first = block?.Statements.FirstOrDefault();
+
+            if (first != null && first.StartLocation.Line != 0 && position.Line > first.StartLocation.Line && position.Offset < first.StartLocation.Offset)
+                return null;
+
+            return scope.With;
+        }
+
+        /// <summary>
+        /// The source with a name written at a position, or null when doing so could not reveal a
+        /// 'with' block around it: the file parses as it stands, or has no 'with' above the caret.
+        /// </summary>
+        private string WithPlaceholderAt(LexemLocation position)
+        {
+            if (!HasSyntaxErrors)
+                return null;
+
+            var caret = IndexOf(position);
+            if (caret < 0)
+                return null;
+
+            var mentioned = _lexer.Lexems.Any(
+                x => x.Type == Lexer.LexemType.With
+                     && (x.StartLocation.Line < position.Line || (x.StartLocation.Line == position.Line && x.StartLocation.Offset < position.Offset))
+            );
+
+            return mentioned
+                ? Source.Substring(0, caret) + " " + WithPlaceholder + " " + Source.Substring(caret)
+                : null;
+        }
+
+        /// <summary>
+        /// A name no script declares, standing in for the one that is about to be typed.
+        /// </summary>
+        private const string WithPlaceholder = "__lens_caret__";
+
+        /// <summary>
         /// The members of a type, extension methods included - a LENS script spends most of its
         /// time in LINQ, and an editor that does not offer Select is not offering much.
         /// </summary>
-        private IReadOnlyList<CompletionEntry> CompleteMembers(TypeEntry type, bool isStatic)
+        /// <param name="includeExtensions">
+        /// False for the members a 'with' block offers: an extension method is not a member, and a
+        /// block does not resolve one by its bare name.
+        /// </param>
+        private IReadOnlyList<CompletionEntry> CompleteMembers(TypeEntry type, bool isStatic, bool includeExtensions = true)
         {
             var result = new List<CompletionEntry>();
             var seen = new HashSet<string>();
@@ -365,7 +479,7 @@ namespace Lens.Analysis
             AddReflectedMembers(result, seen, type, isStatic);
 
             // an extension method is called on a value, never on a type name
-            if (!isStatic)
+            if (!isStatic && includeExtensions)
                 AddExtensionMethods(result, seen, type);
 
             return result;

@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using Lens.Lexer;
+using Lens.SyntaxTree.ControlFlow;
 using Lens.SyntaxTree.Declarations;
 using Lens.SyntaxTree.Declarations.Functions;
 using Lens.SyntaxTree.Declarations.Types;
@@ -26,6 +27,7 @@ namespace Lens.Analysis
             var result = new SemanticClassification();
 
             ClassifyLocals(result);
+            ClassifyWithBlocks(result);
             ClassifyDeclarations(result);
             ClassifyTypeReferences(result);
             ClassifyRemainingNames(result);
@@ -70,6 +72,70 @@ namespace Lens.Analysis
                 foreach (var span in LocalSpans(curr))
                     target.Add(span, kind);
             }
+        }
+
+        /// <summary>
+        /// The names bound through a 'with' block, and the word that makes a block a 'get'.
+        ///
+        /// Both look like ordinary identifiers to the lexer. A member is told apart by binding,
+        /// and goes before the declarations so that it is not coloured as the function or the type
+        /// it shadows; 'get' is a keyword in that one position only, which the parse tree knows.
+        /// </summary>
+        private void ClassifyWithBlocks(SemanticClassification target)
+        {
+            foreach (var curr in _context.WithReferences)
+            {
+                var span = NarrowToName(SpanOf(curr.Location), curr.Name);
+
+                TokenKind kind;
+                try
+                {
+                    kind = _context.IsWithMethod(curr.Frame, curr.Name) ? TokenKind.Function : TokenKind.Field;
+                }
+                catch (System.Exception)
+                {
+                    // a type that cannot be examined still has its member named here
+                    kind = TokenKind.Field;
+                }
+
+                target.Add(span, kind);
+            }
+
+            foreach (var curr in AllNodes())
+            {
+                if (!(curr is WithNode with) || !with.ReturnsBody || with.Body == null)
+                    continue;
+
+                var keyword = FindGetKeyword(with);
+                if (keyword != null)
+                    target.Add(SpanOf(keyword), TokenKind.Keyword);
+            }
+        }
+
+        /// <summary>
+        /// The 'get' of a 'with' expression: the last word before its block.
+        /// </summary>
+        private Lexem FindGetKeyword(WithNode node)
+        {
+            Lexem found = null;
+
+            foreach (var curr in _lexer.Lexems)
+            {
+                if (!Contains(SpanOf(node), curr.StartLocation, false))
+                    continue;
+
+                // the block starts where its first statement does, or at the indent before it
+                var start = node.Body.StartLocation;
+                if (curr.StartLocation.Line > start.Line || (curr.StartLocation.Line == start.Line && curr.StartLocation.Offset >= start.Offset))
+                    break;
+
+                if (curr.Type == LexemType.Identifier && curr.Value == "get")
+                    found = curr;
+                else if (curr.Type != LexemType.NewLine && curr.Type != LexemType.Indent)
+                    found = null;
+            }
+
+            return found;
         }
 
         /// <summary>

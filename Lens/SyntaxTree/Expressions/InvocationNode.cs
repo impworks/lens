@@ -39,6 +39,12 @@ namespace Lens.SyntaxTree.Expressions
             /// The resolved type hints of a generic method or delegate, if any were given.
             /// </summary>
             public TypeEntry[] TypeHints;
+
+            /// <summary>
+            /// The call on a member that this call stands for, when the name being called belongs
+            /// to an enclosing 'with' block.
+            /// </summary>
+            public InvocationNode WithCall;
         }
 
         protected override InvocationBinding GetBinding(Context ctx)
@@ -78,10 +84,16 @@ namespace Lens.SyntaxTree.Expressions
 
         protected override TypeEntry ResolveInternal(Context ctx, bool mustReturn)
         {
+            var binding = ctx.BindingOf<Binding>(this);
+
+            // a name an enclosing 'with' block claims is a member of what the block was opened on,
+            // and the call is bound as the member call it stands for
+            binding.WithCall = CreateWithCall(ctx);
+            if (binding.WithCall != null)
+                return binding.WithCall.Resolve(ctx, mustReturn);
+
             // resolve the argument types
             base.ResolveInternal(ctx, mustReturn);
-
-            var binding = ctx.BindingOf<Binding>(this);
 
             if (Expression is GetMemberNode)
                 ResolveGetMember(ctx, binding, Expression as GetMemberNode);
@@ -105,6 +117,33 @@ namespace Lens.SyntaxTree.Expressions
             // a member that returns 'T&' hands back a location rather than a value, and the call
             // is an expression of type T: the pointer is dereferenced right after the call, below
             return ResolvePartial(binding.Method, binding.Method.ReturnType.Dereferenced(), binding.ArgTypes);
+        }
+
+        /// <summary>
+        /// Rewrites a call of a bare name into a call on the member of that name, if the name
+        /// belongs to an enclosing 'with' block. Returns null when it does not.
+        /// </summary>
+        private InvocationNode CreateWithCall(Context ctx)
+        {
+            if (!(Expression is GetIdentifierNode identifier) || identifier.Local != null)
+                return null;
+
+            var frame = ctx.FindWithFrame(identifier.Identifier);
+            if (frame == null)
+                return null;
+
+            ctx.RecordWithReference(identifier, frame, identifier.Identifier);
+
+            var result = new InvocationNode
+            {
+                Expression = frame.CreateGetter(identifier, identifier.Identifier, identifier.TypeHints),
+                Arguments = Arguments
+            };
+
+            result.StartLocation = StartLocation;
+            result.EndLocation = EndLocation;
+
+            return result;
         }
 
         /// <summary>
@@ -227,7 +266,7 @@ namespace Lens.SyntaxTree.Expressions
 
                 // a static call is out of options here: what is left is the extension method
                 // search, and that needs a receiver to hand over as argument zero
-                if (node.StaticType != null)
+                if (binding.InvocationSource == null)
                     ErrorMethodNotFound(ctx, type, node, binding.ArgTypes, CompilerMessages.TypeStaticMethodNotFound);
 
                 // the call is an extension method call after all: the receiver becomes argument
@@ -276,7 +315,7 @@ namespace Lens.SyntaxTree.Expressions
                 }
                 catch (KeyNotFoundException)
                 {
-                    var msg = node.StaticType != null
+                    var msg = node.StaticType != null || node.StaticTypeInfo != null
                         ? CompilerMessages.TypeStaticMethodNotFound
                         : CompilerMessages.TypeMethodNotFound;
 
@@ -416,6 +455,17 @@ namespace Lens.SyntaxTree.Expressions
         #endregion
 
         #region Transform
+
+        protected override NodeBase Expand(Context ctx, bool mustReturn)
+        {
+            var withCall = ctx.BindingOf<Binding>(this).WithCall;
+            if (withCall == null)
+                return base.Expand(ctx, mustReturn);
+
+            // the member call is what gets compiled, in whichever shape it expands itself into:
+            // it is the one that knows about omitted, variadic and partially applied arguments
+            return withCall.Expand(ctx, mustReturn) ?? withCall;
+        }
 
         internal override IEnumerable<NodeChild> GetChildren()
         {

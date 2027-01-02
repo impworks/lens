@@ -36,6 +36,13 @@ namespace Lens.Compiler
         public Scope OuterScope;
 
         /// <summary>
+        /// The members a 'with' expression lets the block of this scope name directly, if the
+        /// scope belongs to the block of one. They are looked up after the scope's own locals and
+        /// before anything further out - see Context.FindWithFrame.
+        /// </summary>
+        public WithFrame With;
+
+        /// <summary>
         /// The names declared in this scope whose declaration did not bind. See DeclareFaulted.
         /// </summary>
         private HashSet<string> _faultedNames;

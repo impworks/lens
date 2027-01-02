@@ -851,5 +851,41 @@ namespace Lens.Translations {
                 return ResourceManager.GetString("AttributeArgumentValueExpected", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE2090: An expression or a type is expected after &apos;with&apos;!.
+        /// </summary>
+        public static string WithArgumentExpected {
+            get {
+                return ResourceManager.GetString("WithArgumentExpected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE2091: A type name is expected after &apos;with type&apos;!.
+        /// </summary>
+        public static string WithTypeExpected {
+            get {
+                return ResourceManager.GetString("WithTypeExpected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE2092: Either &apos;do&apos; or &apos;get&apos; is expected after the argument of &apos;with&apos;!.
+        /// </summary>
+        public static string WithKeywordExpected {
+            get {
+                return ResourceManager.GetString("WithKeywordExpected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LE2093: The body of the &apos;with&apos; block is expected!.
+        /// </summary>
+        public static string WithBodyExpected {
+            get {
+                return ResourceManager.GetString("WithBodyExpected", resourceCulture);
+            }
+        }
     }
 }

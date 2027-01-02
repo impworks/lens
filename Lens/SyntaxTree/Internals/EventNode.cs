@@ -51,6 +51,11 @@ namespace Lens.SyntaxTree.Internals
 
         internal override IEnumerable<NodeChild> GetChildren()
         {
+            // the object the event belongs to names a variable like any other expression does,
+            // and a lambda that subscribes to it has to capture that variable
+            if (_node.Expression != null)
+                yield return new NodeChild(_node.Expression, true);
+
             yield return new NodeChild(_callback);
         }
 
